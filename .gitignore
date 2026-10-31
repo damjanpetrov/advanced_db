@@ -6,3 +6,4 @@ _to_delete/reference
 .env
 # R
 .Rhistory
+01_data/logs/

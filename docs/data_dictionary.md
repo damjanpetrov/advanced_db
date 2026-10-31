@@ -1,6 +1,6 @@
 # Речник на податоци (data dictionary)
 
-> Автоматски генерирано од базата со `scripts/data_dictionary.sql` на 2026-10-20 22:02. Не уредувај рачно.
+> Автоматски генерирано од базата со `scripts/data_dictionary.sql` на 2026-10-31 17:03. Не уредувај рачно.
 
 Вкупно табели: 27
 
@@ -93,7 +93,7 @@ _Регистрирани купувачи. Не се бришат, се деа�
 | `customer_name_not_null` | n | `NOT NULL name` |
 | `customer_password_check` | CHECK | `CHECK ((length((password)::text) >= 8))` |
 | `customer_password_not_null` | n | `NOT NULL password` |
-| `customer_phone_check` | CHECK | `CHECK (((phone IS NULL) OR ((phone)::text ~ '^(\+389[0-9]{8}\|0[0-9]{8})$'::text)))` |
+| `customer_phone_check` | CHECK | `CHECK (((phone IS NULL) OR ((phone)::text ~ '^(\+[1-9][0-9]{7,14}\|0[0-9]{8})$'::text)))` |
 | `customer_surname_check` | CHECK | `CHECK (((surname)::text <> ''::text))` |
 | `customer_surname_not_null` | n | `NOT NULL surname` |
 

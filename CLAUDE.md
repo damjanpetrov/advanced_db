@@ -18,7 +18,7 @@ Read this whole file before doing any work.
 | 0 — Project description | updated to the final model (docs/00_opis_proekt.md), awaiting approval |
 | 1 — ER diagram (Visual Paradigm) | in progress — not approved |
 | 2A — DDL | draft: `00_ddl/ddl_v2.sql`, 48/48 constraint tests pass |
-| 2B — Data + views | not started |
+| 2B — Data + views | in progress — 1% test passed on PostgreSQL 18.3; full load and views pending |
 | 3 — Query/view optimization | not started |
 | 4 — Functions, procedures, triggers | not started |
 | 5 — Advanced topic (optional) | not started |
