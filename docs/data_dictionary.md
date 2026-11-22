@@ -1,6 +1,6 @@
 # Речник на податоци (data dictionary)
 
-> Автоматски генерирано од базата со `scripts/data_dictionary.sql` на 2026-10-31 17:03. Не уредувај рачно.
+> Автоматски генерирано од базата со `scripts/data_dictionary.sql` на 2026-11-22 21:46. Не уредувај рачно.
 
 Вкупно табели: 27
 
@@ -14,7 +14,7 @@ _Адреси за достава._
 | 2 | `street` | varchar(100) | да |  |
 | 3 | `number` | varchar(20) |  |  |
 | 4 | `city` | varchar(100) | да |  |
-| 5 | `country` | varchar(100) | да | 'North Macedonia'::character varying |
+| 5 | `country` | varchar(100) | да | 'Macedonia'::character varying |
 
 | Ограничување | Тип | Дефиниција |
 | --- | --- | --- |
@@ -602,7 +602,7 @@ _Магацини._
 | 3 | `city` | varchar(100) | да |  |
 | 4 | `number` | varchar(20) |  |  |
 | 5 | `street` | varchar(100) |  |  |
-| 6 | `country` | varchar(100) | да | 'North Macedonia'::character varying |
+| 6 | `country` | varchar(100) | да | 'Macedonia'::character varying |
 
 | Ограничување | Тип | Дефиниција |
 | --- | --- | --- |

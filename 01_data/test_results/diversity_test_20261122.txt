@@ -1,0 +1,77 @@
+SELECT 11
+         check_name          | errors 
+-----------------------------+--------
+ category_description        |      0
+ supplier_identity           |      0
+ general_support_text        |      0
+ return_resolution           |      0
+ wishlist_count              |      0
+ attribute_count             |      0
+ address_duplicates          |      0
+ phone_contact_without_phone |      0
+ wishlist_theme              |      0
+ wishlist_dates              |      0
+ support_order_owner         |      0
+(11 rows)
+
+DO
+ house_numbers | percent_number_four 
+---------------+---------------------
+           150 |                0.65
+(1 row)
+
+          name           | count 
+-------------------------+-------
+ account_type            |   808
+ newsletter              |   812
+ preferred_contact       |   786
+ preferred_delivery_time |   824
+ preferred_payment       |   809
+ shopping_interest       |   820
+(6 rows)
+
+ resolution_times 
+------------------
+             1098
+(1 row)
+
+         name         | count 
+----------------------+-------
+ Омилени              |   277
+ За дома              |   259
+ За работа            |   252
+ За учење             |   281
+ Нов компјутер        |   239
+ Роденденски подароци |   272
+ Следно купување      |   262
+ Gaming опрема        |   226
+(8 rows)
+
+ address_id |           street            | number |           city            
+------------+-----------------------------+--------+---------------------------
+          1 | Vlaška                      | 25     | Cres
+          2 | Pasadizo de Bernarda Tolosa | 2      | Alicante
+          3 | Мирче Ацев                  | 15     | Скопје
+          4 | Stretto Taliani             | 76     | Castel San Giorgio
+          5 | Димитар Влахов              | 2      | Радовиш
+          6 | Κριμηνίου                   | 14     | Ηγουμενίτσα
+          7 | Ροδίτου                     | 75     | Καρδίτσα
+          8 | Simon-Briemer-Ring          | 7      | Stadtsteinach
+          9 | Urs-Zahn-Allee              | 8      | Pößneck
+         10 | Callejón de Florinda Mayo   | 114    | Salamanca
+         11 | Jesperdreef                 | 105    | Zuidlaarderveen
+         12 | Alexa-Taferner-Straße       | 129    | Purbach am Neusiedler See
+         13 | Müllnerplatz                | 23     | Villach
+         14 | Лазар Личеноски             | 114    | Штип
+         15 | Никола Вапцаров             | 75     | Гевгелија
+(15 rows)
+
+          name           |            company            |              email              
+-------------------------+-------------------------------+---------------------------------
+ Дистрибуција Алфа       | Дистрибуција Алфа ДООЕЛ       | sales@distribucijaalfa.mk
+ Дистрибуција Бета       | Дистрибуција Бета ДООЕЛ       | sales@distribucijabeta.mk
+ Дистрибуција Север      | Дистрибуција Север ДООЕЛ      | sales@distribucijasever.mk
+ Дистрибуција Вардар     | Дистрибуција Вардар ДООЕЛ     | sales@distribucijavardar.com
+ Дистрибуција Пелагонија | Дистрибуција Пелагонија ДООЕЛ | sales@distribucijapelagonija.mk
+(5 rows)
+

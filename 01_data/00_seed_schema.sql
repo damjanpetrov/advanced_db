@@ -28,7 +28,7 @@ CREATE TABLE seed.streets     (grp text, street text);
 CREATE TABLE seed.groups (grp text PRIMARY KEY, country text, share numeric, addr_grp text,
                           cc text, mob_prefix text, mob_digits int);
 INSERT INTO seed.groups VALUES
- ('MK','North Macedonia',18.0,'MK','389','7',7),  ('MKA','North Macedonia',0.5,'MK','389','7',7),
+ ('MK','Macedonia',18.0,'MK','389','7',7),  ('MKA','Macedonia',0.5,'MK','389','7',7),
  ('AL','Albania',0.2,'AL','355','6',8),           ('BG','Bulgaria',5.0,'BG','359','8',8),
  ('GR','Greece',8.0,'GR','30','69',8),            ('HR','Croatia',6.0,'HR','385','9',8),
  ('SI','Slovenia',2.0,'SI','386','4',7),          ('RO','Romania',1.0,'RO','40','7',8),
@@ -135,7 +135,7 @@ INSERT INTO seed.banks VALUES
 
 CREATE TABLE seed.carriers (id int PRIMARY KEY, carrier text, prefix text);
 INSERT INTO seed.carriers VALUES
- (1,'Пошта на Северна Македонија','PMK'),(2,'GO Express','GOE'),(3,'Delco','DLC'),(4,'DHL Express','DHL');
+ (1,'Пошта на Македонија','PMK'),(2,'GO Express','GOE'),(3,'Delco','DLC'),(4,'DHL Express','DHL');
 
 CREATE TABLE seed.return_reasons (id int PRIMARY KEY, reason text);
 INSERT INTO seed.return_reasons VALUES

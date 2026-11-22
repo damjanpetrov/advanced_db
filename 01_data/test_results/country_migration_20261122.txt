@@ -1,0 +1,26 @@
+ stage  | addresses | orders 
+--------+-----------+--------
+ before |     10494 | 101064
+(1 row)
+
+ALTER TABLE
+ALTER TABLE
+UPDATE 1935
+UPDATE 6
+UPDATE 40913
+DO
+ stage | addresses | orders 
+-------+-----------+--------
+ after |     10494 | 101064
+(1 row)
+
+  country  | count 
+-----------+-------
+ Macedonia |  1935
+(1 row)
+
+  country  | count 
+-----------+-------
+ Macedonia |     6
+(1 row)
+

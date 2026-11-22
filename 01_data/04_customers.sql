@@ -41,33 +41,51 @@ JOIN seed.groups g      ON g.grp = p.grp
 JOIN seed.grp_size gs   ON gs.grp = g.addr_grp
 JOIN seed.pick_city c   ON c.grp = g.addr_grp AND c.id = 1 + floor(a.r_city * gs.n_city);
 
--- 2. Уникатни адреси по конструкција: во секој град адресите добиваат случаен реден број k,
---    а k се пресликува во (улица, куќен број, стан): улица = k mod S, број = пермутација од (k / S) mod 150,
---    стан = k / (S × 150). Различен k → различна комбинација → нема двајца со иста адреса.
+-- 2. Пермутација на сите комбинации улица × број во градот.
+-- Множителот е заемно прост со капацитетот, па нема судири; секој
+-- следен циклус добива стан. Сортирањето по ID не ги групира улиците.
 INSERT INTO address (address_id, street, number, city, country)
-SELECT x.address_id, st.street,
-       (((((x.k / gs.n_street) % 150) * 7 + 3) % 150) + 1)::text   -- пермутација на 1..150 (7 и 150 се заемно прости)
-           || CASE WHEN x.k / (gs.n_street * 150) > 0 THEN '/' || (x.k / (gs.n_street * 150)) ELSE '' END,
+SELECT x.address_id, st.street, (slot % 150 + 1)::text
+       || CASE WHEN x.k / (gs.n_street * 150) > 0
+               THEN '/' || (x.k / (gs.n_street * 150)) ELSE '' END,
        x.city, x.country
 FROM (
     SELECT ap.*, row_number() OVER (PARTITION BY ap.addr_grp, ap.city ORDER BY random()) - 1 AS k
     FROM seed.addr_plan ap
 ) x
-JOIN seed.grp_size gs  ON gs.grp = x.addr_grp
-JOIN seed.pick_street st ON st.grp = x.addr_grp AND st.id = 1 + x.k % gs.n_street;
+JOIN seed.grp_size gs ON gs.grp = x.addr_grp
+CROSS JOIN LATERAL (
+    SELECT m FROM generate_series(151, 1001) m
+    WHERE gcd(m::bigint, gs.n_street * 150) = 1 ORDER BY m LIMIT 1
+) multiplier
+CROSS JOIN LATERAL (
+    SELECT (x.k * multiplier.m + abs(hashtext(x.city)::bigint)) % (gs.n_street * 150) AS slot
+) perm
+JOIN seed.pick_street st ON st.grp = x.addr_grp AND st.id = 1 + slot / 150
+ORDER BY x.address_id;
 
 INSERT INTO address_customer (customer_id, address_id)
 SELECT customer_id, address_id FROM seed.addr_plan;
 DROP TABLE seed.addr_plan;
 
--- Атрибути: 20% купувачи имаат 2 атрибути
+-- Секој избран купувач добива 1–4 различни атрибути.
+-- Рангирањето е по купувач; телефонски контакт бара постоечки телефон.
 INSERT INTO customer_attribute (name, text, customer_id)
-SELECT a.name, a.val, c.customer_id
-FROM (SELECT customer_id FROM customer WHERE random() < 0.20) c
-CROSS JOIN LATERAL (VALUES
-    ('newsletter', CASE WHEN random() < 0.6 THEN 'да' ELSE 'не' END),
-    ('preferred_payment', (ARRAY['card','cash_on_delivery','installments'])[1 + floor(random() * 3)::int])
-) a(name, val);
+SELECT name, val, customer_id
+FROM (
+    SELECT c.customer_id, c.n, a.name, a.val,
+           row_number() OVER (PARTITION BY c.customer_id ORDER BY random()) AS rn
+    FROM (SELECT customer_id, phone, 1 + floor(random() * 4)::int AS n
+          FROM customer WHERE random() < 0.20) c
+    CROSS JOIN LATERAL (VALUES
+      ('newsletter', CASE WHEN random() < 0.6 THEN 'да' ELSE 'не' END),
+      ('preferred_payment', (ARRAY['card','cash_on_delivery','bank_transfer','installments'])[1 + floor(random()*4)::int]),
+      ('preferred_contact', CASE WHEN c.phone IS NOT NULL AND random() < 0.4 THEN 'phone' ELSE 'email' END),
+      ('preferred_delivery_time', (ARRAY['утро','попладне'])[1 + floor(random()*2)::int]),
+      ('shopping_interest', (ARRAY['gaming','телефони','канцелариска опрема'])[1 + floor(random()*3)::int]),
+      ('account_type', CASE WHEN random() < 0.15 THEN 'деловна' ELSE 'лична' END)
+    ) a(name,val)
+) ranked WHERE rn <= n;
 
 -- За секој ден: највисокиот customer_id регистриран ПРЕД тој ден.
 -- Нарачка на ден d бира купувач само од [1, max_id(d)] → никој не нарачува пред регистрација.

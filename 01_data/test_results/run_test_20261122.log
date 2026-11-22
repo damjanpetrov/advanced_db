@@ -1,0 +1,378 @@
+== run_all.sql, scale = 0.01 21:31:21
+Timing is on.
+SET
+Time: 0.234 ms
+SET
+Time: 0.077 ms
+SET
+Time: 0.073 ms
+TRUNCATE TABLE
+Time: 38.672 ms
+== 00_seed_schema.sql 21:31:21
+psql:01_data/00_seed_schema.sql:9: NOTICE:  drop cascades to 26 other objects
+DETAIL:  drop cascades to table seed.first_names
+drop cascades to table seed.surnames
+drop cascades to table seed.cities
+drop cascades to table seed.streets
+drop cascades to table seed.groups
+drop cascades to table seed.pick_city
+drop cascades to table seed.pick_street
+drop cascades to table seed.grp_size
+drop cascades to table seed.email_domains
+drop cascades to table seed.quota
+drop cascades to table seed.person_pool
+drop cascades to function seed.mobile(text,bigint,boolean)
+drop cascades to table seed.banks
+drop cascades to table seed.carriers
+drop cascades to table seed.return_reasons
+drop cascades to table seed.complaints
+drop cascades to table seed.review_comments
+drop cascades to table seed.calendar
+drop cascades to table seed.pick_hour
+drop cascades to table seed.product_templates
+drop cascades to table seed.attribute_templates
+drop cascades to table seed.product_rank
+drop cascades to table seed.product_rank_early
+drop cascades to table seed.product_quarter_price
+drop cascades to table seed.second_address
+drop cascades to table seed.customer_by_day
+DROP SCHEMA
+Time: 18.895 ms
+CREATE SCHEMA
+Time: 0.752 ms
+CREATE TABLE
+Time: 1.008 ms
+CREATE TABLE
+Time: 0.436 ms
+CREATE TABLE
+Time: 0.720 ms
+CREATE TABLE
+Time: 0.538 ms
+COPY 10989
+Time: 3.575 ms
+COPY 10875
+Time: 4.958 ms
+COPY 339
+Time: 0.445 ms
+COPY 1789
+Time: 1.705 ms
+CREATE TABLE
+Time: 0.961 ms
+INSERT 0 16
+Time: 0.893 ms
+SELECT 5437
+Time: 11.371 ms
+SELECT 1789
+Time: 7.275 ms
+SELECT 15
+Time: 5.252 ms
+CREATE TABLE
+Time: 1.224 ms
+INSERT 0 10
+Time: 0.187 ms
+Time: 0.573 ms
+SELECT 16
+Time: 43.403 ms
+ALTER TABLE
+Time: 0.369 ms
+UPDATE 16
+Time: 0.823 ms
+SELECT 10150
+Time: 902.480 ms
+CREATE FUNCTION
+Time: 2.755 ms
+ALTER TABLE
+Time: 0.112 ms
+UPDATE 10000
+Time: 9.399 ms
+CREATE TABLE
+Time: 0.732 ms
+INSERT 0 8
+Time: 0.179 ms
+CREATE TABLE
+Time: 0.627 ms
+INSERT 0 4
+Time: 0.189 ms
+CREATE TABLE
+Time: 0.787 ms
+INSERT 0 8
+Time: 0.150 ms
+CREATE TABLE
+Time: 0.642 ms
+INSERT 0 10
+Time: 0.148 ms
+CREATE TABLE
+Time: 0.613 ms
+INSERT 0 20
+Time: 0.217 ms
+SELECT 2099
+Time: 9.006 ms
+SELECT 140
+Time: 0.319 ms
+ANALYZE
+Time: 129.103 ms
+== 01_admin.sql 21:31:22
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.191 ms
+INSERT 0 8
+Time: 0.366 ms
+INSERT 0 24
+Time: 0.279 ms
+INSERT 0 74
+Time: 1.269 ms
+INSERT 0 150
+Time: 4.508 ms
+INSERT 0 150
+Time: 0.862 ms
+INSERT 0 17
+Time: 0.218 ms
+== 02_catalog.sql 21:31:22
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.125 ms
+INSERT 0 6
+Time: 0.562 ms
+INSERT 0 34
+Time: 0.478 ms
+INSERT 0 40
+Time: 0.505 ms
+CREATE TABLE
+Time: 1.318 ms
+INSERT 0 64
+Time: 0.575 ms
+INSERT 0 5000
+Time: 17.876 ms
+UPDATE 520
+Time: 1.258 ms
+CREATE TABLE
+Time: 0.531 ms
+INSERT 0 25
+Time: 0.139 ms
+INSERT 0 16264
+Time: 64.277 ms
+INSERT 0 6666
+Time: 35.148 ms
+SELECT 5000
+Time: 1.914 ms
+SELECT 4264
+Time: 1.794 ms
+ALTER TABLE
+Time: 0.924 ms
+ALTER TABLE
+Time: 0.805 ms
+ANALYZE
+Time: 1.470 ms
+== 03_pricing.sql 21:31:22
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.183 ms
+SELECT 111241
+Time: 194.269 ms
+ALTER TABLE
+Time: 12.955 ms
+INSERT 0 111241
+Time: 558.779 ms
+UPDATE 5000
+Time: 12.564 ms
+INSERT 0 5822
+Time: 19.357 ms
+INSERT 0 8407
+Time: 24.765 ms
+== 04_customers.sql 21:31:23
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.180 ms
+Time: 0.573 ms
+INSERT 0 10000
+Time: 105.365 ms
+SELECT 494
+Time: 0.868 ms
+ALTER TABLE
+Time: 0.432 ms
+SELECT 10494
+Time: 12.609 ms
+INSERT 0 10494
+Time: 22.485 ms
+INSERT 0 10494
+Time: 51.822 ms
+DROP TABLE
+Time: 1.114 ms
+INSERT 0 4859
+Time: 21.000 ms
+SELECT 2099
+Time: 1032.574 ms (00:01.033)
+ALTER TABLE
+Time: 0.928 ms
+== 05_orders_stage.sql 21:31:24
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.171 ms
+Time: 0.089 ms
+psql:01_data/05_orders_stage.sql:12: NOTICE:  table "day_counts" does not exist, skipping
+DROP TABLE
+Time: 0.090 ms
+SELECT 2099
+Time: 1.314 ms
+psql:01_data/05_orders_stage.sql:19: NOTICE:  table "stg_orders" does not exist, skipping
+DROP TABLE
+Time: 0.294 ms
+SELECT 101064
+Time: 51.278 ms
+ALTER TABLE
+Time: 11.750 ms
+Time: 0.252 ms
+Time: 0.174 ms
+psql:01_data/05_orders_stage.sql:53: NOTICE:  table "stg_items" does not exist, skipping
+DROP TABLE
+Time: 0.097 ms
+SELECT 124630
+Time: 218.199 ms
+psql:01_data/05_orders_stage.sql:86: NOTICE:  table "stg_orders_final" does not exist, skipping
+DROP TABLE
+Time: 0.288 ms
+SELECT 101064
+Time: 202.316 ms
+ALTER TABLE
+Time: 16.982 ms
+== 06_orders_load.sql 21:31:24
+CREATE PROCEDURE
+Time: 12.528 ms
+psql:01_data/06_orders_load.sql:45: NOTICE:  2021 : shipping 9033, orders 10066, order_item 12379  (21:31:25)
+psql:01_data/06_orders_load.sql:45: NOTICE:  2022 : shipping 11273, orders 12545, order_item 15499  (21:31:26)
+psql:01_data/06_orders_load.sql:45: NOTICE:  2023 : shipping 14092, orders 15637, order_item 19296  (21:31:26)
+psql:01_data/06_orders_load.sql:45: NOTICE:  2024 : shipping 17611, orders 19521, order_item 24070  (21:31:26)
+psql:01_data/06_orders_load.sql:45: NOTICE:  2025 : shipping 21907, orders 24305, order_item 29991  (21:31:27)
+psql:01_data/06_orders_load.sql:45: NOTICE:  2026 : shipping 17013, orders 18990, order_item 23395  (21:31:28)
+CALL
+Time: 2700.663 ms (00:02.701)
+== 07_installments.sql 21:31:27
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.207 ms
+INSERT 0 12270
+Time: 45.771 ms
+== 08_serial_numbers.sql 21:31:27
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.178 ms
+CREATE PROCEDURE
+Time: 0.308 ms
+psql:01_data/08_serial_numbers.sql:41: NOTICE:  2021 : serial_number 12219  (21:31:28)
+psql:01_data/08_serial_numbers.sql:41: NOTICE:  2022 : serial_number 15343  (21:31:28)
+psql:01_data/08_serial_numbers.sql:41: NOTICE:  2023 : serial_number 19145  (21:31:28)
+psql:01_data/08_serial_numbers.sql:41: NOTICE:  2024 : serial_number 23916  (21:31:29)
+psql:01_data/08_serial_numbers.sql:41: NOTICE:  2025 : serial_number 29695  (21:31:29)
+psql:01_data/08_serial_numbers.sql:41: NOTICE:  2026 : serial_number 23217  (21:31:30)
+CALL
+Time: 1786.441 ms (00:01.786)
+Time: 0.185 ms
+INSERT 0 90954
+Time: 1035.060 ms (00:01.035)
+== 09_after_sales.sql 21:31:30
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.218 ms
+INSERT 0 5565
+Time: 32.758 ms
+INSERT 0 1124
+Time: 16.607 ms
+UPDATE 816
+Time: 17.164 ms
+INSERT 0 322
+Time: 10.521 ms
+INSERT 0 186
+Time: 4.337 ms
+== 10_wishlists.sql 21:31:30
+ setseed 
+---------
+ 
+(1 row)
+
+Time: 0.163 ms
+CREATE TABLE
+Time: 1.493 ms
+INSERT 0 8
+Time: 0.214 ms
+INSERT 0 2068
+Time: 9.576 ms
+SELECT 20837
+Time: 16.805 ms
+ALTER TABLE
+Time: 3.039 ms
+ANALYZE
+Time: 4.373 ms
+INSERT 0 6284
+Time: 35.603 ms
+== 11_finalize.sql 21:31:30
+DO
+Time: 32.082 ms
+DROP TABLE
+Time: 2.418 ms
+DROP PROCEDURE
+Time: 0.109 ms
+VACUUM
+Time: 1128.963 ms (00:01.129)
+== готово 21:31:31
+         табела          | редици 
+-------------------------+--------
+ serial_number           | 214489
+ order_item              | 124630
+ price_history           | 111241
+ orders                  | 101064
+ shipping                |  90929
+ product_attribute       |  16264
+ promotion               |  14229
+ wishlist_items          |  12568
+ installments            |  12270
+ review                  |  11130
+ address                 |  10494
+ address_customer        |  10494
+ customer                |  10000
+ product_supplier        |   6666
+ product                 |   5000
+ customer_attribute      |   4859
+ wishlist                |   4136
+ returns                 |   2248
+ customer_support_report |   1016
+ employee_role           |    167
+ employee                |    150
+ role_permission         |     74
+ supplier                |     40
+ category                |     34
+ permission              |     24
+ role                    |      8
+ warehouse               |      6
+(27 rows)
+
+Time: 1.628 ms
+ големина_на_базата 
+--------------------
+ 135 MB
+(1 row)
+
+Time: 1.975 ms

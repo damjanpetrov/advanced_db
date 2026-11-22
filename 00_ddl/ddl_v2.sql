@@ -124,7 +124,7 @@ CREATE TABLE address
     street     VARCHAR(100) NOT NULL,
     number     VARCHAR(20),
     city       VARCHAR(100) NOT NULL,
-    country    VARCHAR(100) NOT NULL DEFAULT 'North Macedonia'
+    country    VARCHAR(100) NOT NULL DEFAULT 'Macedonia'
 );
 
 -- [v2] UNIQUE (customer_id, address_id): иста адреса не се врзува двапати,
@@ -359,7 +359,7 @@ CREATE TABLE warehouse
     city         VARCHAR(100) NOT NULL,
     number       VARCHAR(20),
     street       VARCHAR(100),
-    country      VARCHAR(100) NOT NULL DEFAULT 'North Macedonia'
+    country      VARCHAR(100) NOT NULL DEFAULT 'Macedonia'
 );
 
 -- [v2] Најважна поправка во магацинот: табелата немаше колона за самиот

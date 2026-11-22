@@ -20,10 +20,11 @@ FROM (
 JOIN seed.review_comments rc ON rc.rating = x.rating AND rc.id = x.c_id
 WHERE x.rdate <= timestamp '2026-09-30 23:59';
 
+-- Часот на решавање е во [08:00,18:00), со различни минути и секунди.
 -- Враќања: ~1% од доставените ставки, до 14 дена по доставата
 INSERT INTO returns (date, reason, quantity, status, resolved_at, order_item_id, employee_id)
 SELECT x.rdate, rr.reason, 1, x.status,
-       CASE WHEN x.status IN ('completed', 'rejected') THEN least(x.rdate + (1 + floor(random() * 10))::int, date '2026-09-30') + interval '14 hours' END,
+       CASE WHEN x.status IN ('completed', 'rejected') THEN least(x.rdate + (1 + floor(random() * 10))::int, date '2026-09-30') + interval '8 hours' + floor(random() * 36000) * interval '1 second' END,
        x.order_item_id,
        CASE WHEN x.status <> 'requested' THEN 116 + floor(random() * 15)::int END   -- вработени со улога „Обработка враќања“
 FROM (
@@ -63,7 +64,10 @@ FROM (
     CROSS JOIN LATERAL (SELECT o.date_ordered + (1 + o.r_d * 19) * interval '1 day' AS rdate) d
     WHERE o.r_pick < 0.003 AND d.rdate < timestamp '2026-09-30 23:00'
 ) x
-JOIN seed.complaints c ON c.id = 1 + floor(x.r_c * 10)::int;
+JOIN (VALUES (1,'Нарачката доцни повеќе од очекуваното.'),
+ (2,'Не можам да го следам пакетот.'),(3,'Добив погрешен производ.'),
+ (4,'Фактурата за нарачката не е точна.'),(5,'Курирот не ме контактираше пред доставата.')) c(id,complaint)
+ ON c.id = 1 + floor(x.r_c * 5)::int;
 
 -- Општи пријави без нарачка (~2% од купувачите)
 INSERT INTO customer_support_report (complaint, date, issue_solved, resolved_at, employee_id, customer_id)
@@ -76,4 +80,8 @@ FROM (
     CROSS JOIN LATERAL (SELECT cu.created_at + cu.r_d * (timestamp '2026-09-30' - cu.created_at) AS rdate) d
     WHERE cu.r_pick < 0.02
 ) x
-JOIN seed.complaints c ON c.id = 1 + floor(x.r_c * 10)::int;
+-- Општите прашања намерно немаат order_id; текстот не опишува нарачка.
+JOIN (VALUES (1,'Не можам да се најавам на профилот.'),
+ (2,'Ми треба помош за ресетирање лозинка.'),(3,'Дали производот е достапен?'),
+ (4,'Прашање за техничка компатибилност.'),(5,'Како да ги изменам податоците на профилот?')) c(id,complaint)
+ ON c.id = 1 + floor(x.r_c * 5)::int;
