@@ -4,6 +4,24 @@
 
 Формат: `## ДАТУМ — Фаза X — Член N`, па листа: **Фајлови**, **Што**, **Зошто**.
 
+## 2026-11-26 — Фаза 2Б — сите членови (документација)
+
+- **Фајлови:** `docs/02b_podatoci_i_pogledi.md`, `docs/CHANGELOG.md`
+- **Што:** Пополнети делови 2 (обем), 3 (реалистичност) и 4 (интегритет) со резултатите од тестот на 1% (2026-11-22) и проценка за полниот обем. Делот 5 е проширен: за секој од 9-те погледи има намена, табели, објаснување чекор по чекор, табела со колони, целосен SQL, примери за користење и примерен излез.
+- **Зошто:** Документацијата за Фаза 2Б да биде целосна за менторите. Бројките за полното полнење ќе се заменат по `prompts/02_data_full_load.md`.
+
+## 2026-11-25 — Фаза 2Б — погледи без `coalesce` и прозорски функции
+
+- **Фајлови:** `02_views/v_member1.sql`, `02_views/v_member2.sql`, `02_views/v_member3.sql`, `02_views/test_views.sql`, `docs/02b_podatoci_i_pogledi.md`, `docs/CHANGELOG.md`
+- **Што:** `coalesce` е заменет со `CASE WHEN … IS NULL`, а прозорските функции (`rank() OVER`, `sum/count OVER`, `lag() OVER`) со подпрашања и JOIN. Колоната `rank_by_solved` е отстранета од `v_support_workload`; подредувањето е со `ORDER BY tickets_solved DESC`.
+- **Зошто:** Одлука на тимот: да се користат само конструкции што членовите ги знаат и можат да ги одбранат. Резултатите се проверени со `EXCEPT ALL` против старите верзии (5% обем): 0 разлики кај сите погледи.
+
+## 2026-11-25 — Фаза 2Б — сите членови (погледи)
+
+- **Фајлови:** `02_views/v_member1.sql`, `02_views/v_member2.sql`, `02_views/v_member3.sql`, `02_views/test_views.sql`, `prompts/03_views.md`, `docs/02b_podatoci_i_pogledi.md`, `docs/README.md`, `docs/CHANGELOG.md`
+- **Што:** 9 погледи, по 3 за член. Член 1: `v_category_tree`, `v_product_catalog`, `v_warehouse_stock`. Член 2: `v_order_details`, `v_monthly_sales_by_category`, `v_overdue_installments`. Член 3: `v_customer_overview`, `v_return_requests`, `v_support_workload`. Опис, техники, користење и примерен излез во `02b`, дел 5.
+- **Зошто:** Барање на Фаза 2Б (3 погледи по член што ги користи апликацијата). Сложеноста е според референтниот проект: JOIN/LEFT JOIN, GROUP BY, FILTER, подпрашања, рекурзивен CTE, LATERAL, прозорски функции. Тестирани на 5% од обемот (PostgreSQL 16); излезот од тест-базата на PostgreSQL 18 се додава со `prompts/03_views.md`.
+
 ## 2026-11-22 — Фаза 2А/2Б — член не е наведен
 
 - **Фајлови:** `CLAUDE.md`, `00_ddl/ddl_v2.sql`, `00_ddl/002_country_name_macedonia.sql`, `01_data/00_seed_schema.sql`, `01_data/test_results/*20261122*`, `docs/data_dictionary.md`, `docs/02a_ddl.md`, `docs/02b_podatoci_i_pogledi.md`, `docs/CHANGELOG.md`.
