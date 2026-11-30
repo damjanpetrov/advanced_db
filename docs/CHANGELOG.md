@@ -4,6 +4,12 @@
 
 Формат: `## ДАТУМ — Фаза X — Член N`, па листа: **Фајлови**, **Што**, **Зошто**.
 
+## 2026-11-30 — Фаза 2Б — сите членови (погледи само со операции од референтниот документ)
+
+- **Фајлови:** `02_views/v_member1.sql`, `02_views/v_member2.sql`, `02_views/v_member3.sql`, `02_views/test_views.sql`, `prompts/03_views.md`, `docs/02b_podatoci_i_pogledi.md`, `docs/CHANGELOG.md`
+- **Што:** Погледите од делот 5 се препишани да користат само операции од референтниот документ (`querries.txt`): `JOIN`/`LEFT JOIN` (и услови во `ON`), `WHERE`, подпрашање во FROM со `GROUP BY` и `sum`/`count`, `WITH RECURSIVE` + `UNION ALL`, `||`, аритметика. Отстранети се `CASE`, `coalesce`, `FILTER`, `LATERAL`, `avg`/`round`, `string_agg`, `percentile_cont` и корелирани подпрашања. По член: еден посложен поглед (`v_category_tree`, `v_order_details`, `v_customer_overview`) и два поедноставни. `v_monthly_sales_by_category` е заменет со `v_order_items`, а `v_support_workload` со `v_employee_permissions` (старите се бришат со `DROP VIEW IF EXISTS`). Погледите од делот 6 не се менувани.
+- **Зошто:** Барање на тимот: погледите да ги користат само конструкциите од примерот што го дал менторот. Тестирани на 5% од обемот (PostgreSQL 16).
+
 ## 2026-11-30 — Фаза 2Б — сите членови (поедноставени погледи, верзија 2)
 
 - **Фајлови:** `02_views/v2/v_member1.sql`, `02_views/v2/v_member2.sql`, `02_views/v2/v_member3.sql`, `02_views/v2/test_views.sql`, `docs/02b_podatoci_i_pogledi.md`, `docs/README.md`, `docs/CHANGELOG.md`

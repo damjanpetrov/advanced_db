@@ -1,6 +1,6 @@
 # Prompt 03 — Phase 2B: create and test the 9 views
 
-Read CLAUDE.md first. The views are already written in `02_views/v_member1.sql`, `v_member2.sql`, `v_member3.sql` and were tested on PostgreSQL 16 with 5% data. Do not redesign them; if something fails on PostgreSQL 18, make the minimal fix and explain it in a SQL comment.
+Read CLAUDE.md first. The views are already written in `02_views/v_member1.sql`, `v_member2.sql`, `v_member3.sql` and were tested on PostgreSQL 16 with 5% data. They deliberately use only the operations from the mentor's reference views (no CASE, coalesce, FILTER, LATERAL, window functions). Do not redesign them; if something fails on PostgreSQL 18, make the minimal fix and explain it in a SQL comment.
 
 All commands from the project root, with `-h localhost`.
 

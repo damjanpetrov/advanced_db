@@ -201,7 +201,18 @@ psql -X -w -U postgres -h localhost -d tech_shop_test -v ON_ERROR_STOP=1 -f 01_d
 
 ## 5. Погледи
 
-Направени се **9 погледи, по 3 за секој член**, според модулите од поделбата. Секој поглед апликацијата навистина би го користела: екран во продавницата, екран за вработените или извештај. Сложеноста е според референтниот проект. Се користат `JOIN`/`LEFT JOIN`, `GROUP BY`, агрегатни функции со `FILTER`, подпрашања, CTE (вклучително рекурзивен) и `LATERAL`. Намерно не се користат `coalesce` и прозорски функции (`OVER`); наместо нив се користат `CASE WHEN … IS NULL` и подпрашања.
+Направени се **9 погледи, по 3 за секој член**, според модулите од поделбата. Секој поглед е екран или извештај што апликацијата навистина би го користела. Секој член има **еден посложен** поглед и **два поедноставни**.
+
+Се користат само операциите од референтниот документ со погледи (`querries.txt`):
+
+- `SELECT` со алијаси и спојување текст со `||`;
+- `JOIN` и `LEFT JOIN`, вклучително дополнителни услови во `ON`;
+- `WHERE` со `=`, `<>`, `<`, `>=`, `IS NULL`, `AND`;
+- подпрашање во `FROM` со `GROUP BY` и агрегатни функции (`sum`, `count`);
+- `WITH RECURSIVE` со `UNION ALL` (дрво на категории);
+- аритметика (`*`, `-`, `/`) и претворање тип (`::date`, `::text`).
+
+Не се користат `CASE`, `coalesce`, прозорски функции (`OVER`), `LATERAL`, `FILTER` и корелирани подпрашања. Кога поврзан податок го нема (`LEFT JOIN`), колоната е празна (NULL).
 
 **Фајлови:**
 
@@ -219,39 +230,38 @@ psql -U postgres -h localhost -d tech_shop -f 02_views/test_views.sql
 
 > Примерите за излез се од проба на **5% од обемот** (PostgreSQL 16) и ќе се заменат со излезот од нашата база.
 >
-> Погледите што зависат од време користат `current_date` („денес“), како што би работела вистинската апликација. Податоците завршуваат на **30.09.2026**, па бројките „последните 30/90 дена“ и „доцнење“ зависат од денот кога се пушта прашањето. На пр. рати со рок во октомври/ноември 2026 се прикажуваат како доспеани, бидејќи по 30.09 нема евидентирано плаќање.
+> Погледите што зависат од време користат `current_date` („денес“). Податоците завршуваат на **30.09.2026**, па „доспеани рати“ и „акција денес“ зависат од денот кога се пушта прашањето.
 
 ### Преглед
 
-| # | Поглед | Член | Каде се користи | SQL техники |
-| --- | --- | --- | --- | --- |
-| 1 | `v_category_tree` | 1 — Каталог | мени и breadcrumb | рекурзивен CTE, `JOIN`, корелирани подпрашања со `count(*)`, `LIKE` |
-| 2 | `v_product_catalog` | 1 — Каталог | страница/листа на производи | 6 `JOIN`/`LEFT JOIN`, подпрашања со `GROUP BY`, `avg`, `string_agg`, `CASE WHEN … IS NULL` |
-| 3 | `v_warehouse_stock` | 1 — Магацин | табла за магацин и набавка | `count(*) FILTER`, `LEFT JOIN` низ 3 табели, `GROUP BY`, `CASE` |
-| 4 | `v_order_details` | 2 — Нарачки | „Детали за нарачка“, „Мои нарачки“ | `JOIN LATERAL`, `count`/`sum` со `CASE`, `HAVING`, конкатенација на текст |
-| 5 | `v_monthly_sales_by_category` | 2 — Нарачки | месечен извештај за продажба | CTE, `GROUP BY`, `count(DISTINCT)`, `JOIN` со месечен збир, `LEFT JOIN` на истиот CTE |
-| 6 | `v_overdue_installments` | 2 — Плаќање | листа за наплата | `JOIN` со две подпрашања со `GROUP BY`, `CASE`, разлика во датуми |
-| 7 | `v_customer_overview` | 3 — Купувачи | CRM профил на купувач | 3 агрегатни подпрашања со `LEFT JOIN`, `FILTER`, `count(DISTINCT)`, `CASE` |
-| 8 | `v_return_requests` | 3 — Постпродажба | обработка на враќања | 7 `JOIN`/`LEFT JOIN`, `string_agg`, `IN (подпрашање)`, разлика во датуми |
-| 9 | `v_support_workload` | 3 — Администрација | табла за менаџерот на поддршка | `JOIN` низ 3 табели, `LEFT JOIN`, `GROUP BY` + `FILTER`, `avg`, `percentile_cont` |
+| # | Поглед | Член | Тип | Каде се користи | SQL |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `v_category_tree` | 1 — Каталог | посложен | мени и breadcrumb | `WITH RECURSIVE` + `UNION ALL`, `JOIN`, подпрашање во FROM со `GROUP BY` |
+| 2 | `v_product_catalog` | 1 — Каталог | поедноставен | листа на производи | `JOIN`, `LEFT JOIN` со дополнителни услови во `ON`, аритметика |
+| 3 | `v_warehouse_stock` | 1 — Магацин | поедноставен | залиха по магацин | подпрашање во FROM со `GROUP BY`, `JOIN` |
+| 4 | `v_order_details` | 2 — Нарачки | посложен | „Детали за нарачка“, „Мои нарачки“ | 3 подпрашања во FROM со `GROUP BY`, `JOIN`/`LEFT JOIN`, `IS NULL`, `||` |
+| 5 | `v_order_items` | 2 — Нарачки | поедноставен | сметка / ставки | `JOIN`, аритметика |
+| 6 | `v_overdue_installments` | 2 — Плаќање | поедноставен | листа за наплата | `JOIN`, `WHERE` со `IS NULL`, разлика во датуми |
+| 7 | `v_customer_overview` | 3 — Купувачи | посложен | CRM профил на купувач | 3 подпрашања во FROM со `GROUP BY`, `LEFT JOIN` |
+| 8 | `v_return_requests` | 3 — Постпродажба | поедноставен | обработка на враќања | `JOIN`/`LEFT JOIN`, аритметика |
+| 9 | `v_employee_permissions` | 3 — Администрација | поедноставен | улоги и дозволи | `JOIN` низ две M:N врски |
 
-**Општо правило:** `JOIN` се користи кога поврзаниот податок **мора** да постои (секоја нарачка има купувач). `LEFT JOIN` се користи кога **може да го нема** (пратка, акција, рати). Тогаш вредноста е NULL, која со `CASE WHEN … IS NULL` ја претвораме во 0 или во редовна вредност.
+**Општо правило:** `JOIN` се користи кога поврзаниот податок **мора** да постои (секоја нарачка има купувач). `LEFT JOIN` се користи кога **може да го нема** (пратка, акција, рати); тогаш колоната е празна.
 
-### 5.1 `v_category_tree` (Член 1 — Каталог)
+### 5.1 `v_category_tree` (Член 1 — Каталог, посложен)
 
-**Намена:** Мени со категории во продавницата и „патека“ (breadcrumb) над производот, на пр. *Компјутерски компоненти > SSD дискови*.
+**Намена:** Мени со категории во продавницата и „патека“ (breadcrumb) над производот, на пр. *Додатоци > Полначи*.
 
-**Табели:** `category`, `product`
+**Табели:** `category` (×2), `product`
 
 **Како работи:**
 
-1. **Рекурзивен CTE `tree`** ја гради хиерархијата:
+1. **`WITH RECURSIVE tree`** ја гради хиерархијата (како `view_category_tree` во референтниот документ):
    - првиот дел ги зема главните категории (`parent_category_id IS NULL`), со `depth = 0`, патека = името и `root_id` = нивниот ID;
-   - вториот дел (по `UNION ALL`) за секоја веќе најдена категорија ги наоѓа нејзините деца (`c.parent_category_id = t.category_id`). Длабочината е +1, патеката е `патека > име`, а `root_id` се пренесува од родителот;
+   - вториот дел, по `UNION ALL`, за секоја веќе најдена категорија ги наоѓа нејзините деца (`JOIN tree t ON t.category_id = c.parent_category_id`). Длабочината е +1, патеката е `патека || ' > ' || име`, а `root_id` се пренесува од родителот;
    - PostgreSQL го повторува вториот дел сè додека наоѓа нови деца, па погледот работи за произволен број нивоа.
-2. **`JOIN category r`** го дава името на главната категорија (`root_category`).
-3. **Прво корелирано подпрашање** брои активни производи директно во категоријата.
-4. **Второ корелирано подпрашање** брои активни производи во категоријата и во сите нејзини подкатегории: категориите чија патека е иста или почнува со `патека > `. Затоа главната категорија „Додатоци“ има 0 свои производи, а збирот од поддрвото е 561.
+2. **`JOIN category r`** на `root_id` го дава името на главната категорија.
+3. **`LEFT JOIN` на подпрашање во FROM** (`pc`): ги групира активните производи по категорија (`GROUP BY category_id`, `count(*)`). `LEFT` е затоа што главните категории немаат директни производи; таму колоната е празна.
 
 **Колони:**
 
@@ -260,146 +270,145 @@ psql -U postgres -h localhost -d tech_shop -f 02_views/test_views.sql
 | `category_id`, `parent_category_id` | ID на категоријата и на родителот |
 | `category_name` | име |
 | `depth` | 0 = главна`, `1 = подкатегорија |
-| `path` | целосна патека од врвот |
-| `root_category` | главната категорија |
-| `own_active_products` | активни производи директно во категоријата |
-| `subtree_active_products` | активни производи во категоријата + сите подкатегории |
+| `path` | патека од врвот |
+| `root_category_id`, `root_category` | главната категорија |
+| `active_products` | активни производи во категоријата (празно = нема) |
 
 **SQL:**
 
 ```sql
 CREATE VIEW v_category_tree AS
-WITH RECURSIVE tree AS (
-    SELECT c.category_id, c.parent_category_id, c.name, 0 AS depth, c.name::text AS path, c.category_id AS root_id
-    FROM category c WHERE c.parent_category_id IS NULL
-    UNION ALL
-    SELECT c.category_id, c.parent_category_id, c.name, t.depth + 1, t.path || ' > ' || c.name, t.root_id
-    FROM category c JOIN tree t ON t.category_id = c.parent_category_id
-)
-SELECT t.category_id, t.parent_category_id, t.name AS category_name, t.depth, t.path,
-       r.name AS root_category,
-       (SELECT count(*) FROM product p
-        WHERE p.category_id = t.category_id AND p.is_active)            AS own_active_products,
-       (SELECT count(*) FROM tree t2 JOIN product p ON p.category_id = t2.category_id
-        WHERE p.is_active AND (t2.path = t.path OR t2.path LIKE t.path || ' > %')) AS subtree_active_products
+WITH RECURSIVE tree AS (SELECT c.category_id,
+                               c.parent_category_id,
+                               c.name,
+                               0             AS depth,
+                               c.name::text  AS path,
+                               c.category_id AS root_id
+                        FROM category c
+                        WHERE c.parent_category_id IS NULL
+
+                        UNION ALL
+
+                        SELECT c.category_id,
+                               c.parent_category_id,
+                               c.name,
+                               t.depth + 1               AS depth,
+                               t.path || ' > ' || c.name AS path,
+                               t.root_id
+                        FROM category c
+                                 JOIN tree t ON t.category_id = c.parent_category_id)
+SELECT t.category_id,
+       t.parent_category_id,
+       t.name         AS category_name,
+       t.depth,
+       t.path,
+       t.root_id      AS root_category_id,
+       r.name         AS root_category,
+       pc.active_products
 FROM tree t
-JOIN category r ON r.category_id = t.root_id;
+         JOIN category r ON r.category_id = t.root_id
+         LEFT JOIN (SELECT p.category_id,
+                           count(*) AS active_products
+                    FROM product p
+                    WHERE p.is_active = TRUE
+                    GROUP BY p.category_id) pc ON pc.category_id = t.category_id;
 ```
 
 **Користење:**
 
 ```sql
-SELECT * FROM v_category_tree ORDER BY path;   -- целото мени, подредено како дрво
+SELECT * FROM v_category_tree ORDER BY path;
+SELECT * FROM v_category_tree WHERE category_id = 85;   -- патека за една категорија
 ```
 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- category_id | category_name           | depth | path                                   | own_active_products | subtree_active_products
-           3 | Компјутерски компоненти |     0 | Компјутерски компоненти                |                   0 |                    1101
-          34 | RAM меморија            |     1 | Компјутерски компоненти > RAM меморија |                 137 |                     137
-          35 | SSD дискови             |     1 | Компјутерски компоненти > SSD дискови  |                 200 |                     200
+ category_id |      category_name      | depth |                  path                  |      root_category      | active_products 
+-------------+-------------------------+-------+----------------------------------------+-------------------------+-----------------
+           8 | Додатоци                |     0 | Додатоци                               | Додатоци                |                
+          85 | Power bank              |     1 | Додатоци > Power bank                  | Додатоци                |             138
+          81 | Кабли и адаптери        |     1 | Додатоци > Кабли и адаптери            | Додатоци                |             142
+          84 | Мемориски картички      |     1 | Додатоци > Мемориски картички          | Додатоци                |              70
+          82 | Полначи                 |     1 | Додатоци > Полначи                     | Додатоци                |             140
 ```
 
-### 5.2 `v_product_catalog` (Член 1 — Каталог)
+### 5.2 `v_product_catalog` (Член 1 — Каталог, поедноставен)
 
-**Намена:** Листа на производи во категорија и страница на еден производ во продавницата.
+**Намена:** Листа на производи во продавницата, со категорија, главна категорија и акција ако важи денес.
 
-**Табели:** `product`, `category` (×2), `promotion`, `serial_number`, `review`, `order_item`, `product_attribute`
+**Табели:** `product`, `category` (×2), `promotion`
 
 **Како работи:**
 
-1. Почнува од **`product`**; `WHERE p.is_active` ги зема само производите што се продаваат.
-2. **`JOIN category c`** е категоријата на производот (пр. „Gaming лаптопи“). **`LEFT JOIN category pc`** е нејзиниот родител (пр. „Лаптопи“); `LEFT` е затоа што главните категории немаат родител.
-3. **`LEFT JOIN promotion`**: акцијата се зема само ако **денес** е меѓу `start_date` и `end_date`. Ако нема акција, `pr.percent` е NULL.
-4. **Подпрашање `st`**: за секој производ брои уреди со статус `in_stock` во `serial_number`. Тоа е залихата.
-5. **Подпрашање `rv`**: рецензиите се поврзуваат со производот преку ставката (`review → order_item → product_id`). Се пресметуваат просечна оценка и број на рецензии.
-6. **Подпрашање `at`**: сите атрибути на производот се спојуваат во еден текст со `string_agg`, подредени по име.
-7. **`CASE` изрази:**
-   - `final_price`: без акција е редовната цена; со акција е `цена × (1 − процент/100)`;
-   - `units_in_stock` и `review_count`: ако подпрашањето нема ред за производот (NULL), се прикажува 0;
-   - `in_stock`: `true` ако има барем едно парче на залиха.
+1. Почнува од **`product`**; `WHERE p.is_active = TRUE` ги зема само производите што се продаваат.
+2. **`JOIN category c`** е категоријата на производот. **`LEFT JOIN category parent`** е нејзиниот родител; `LEFT` е затоа што главните категории немаат родител.
+3. **`LEFT JOIN promotion`** со дополнителни услови во `ON` (како во референтниот `view_employee_current_warehouse`): акцијата се зема само ако `start_date <= current_date` и `end_date >= current_date`.
+4. `promo_price` = цена − цена × процент / 100. Ако нема акција, `promo_percent` и `promo_price` се празни, а важи `regular_price`.
 
 **Колони:**
 
 | Колона | Значење |
 | --- | --- |
-| `product_id`, `product_name`, `manufacturer` | основни податоци |
+| `product_id`, `product_name`, `manufacturer` | производ |
 | `category_name`, `parent_category_name` | подкатегорија и главна категорија |
-| `regular_price` | тековна цена (`product.price`) |
-| `promo_percent` | попуст денес (празно ако нема) |
-| `final_price` | цена што ја плаќа купувачот денес |
-| `units_in_stock`, `in_stock` | парчиња на залиха / дали има |
-| `avg_rating`, `review_count` | просечна оценка и број на рецензии |
-| `attributes` | технички карактеристики во еден текст |
+| `regular_price` | тековна цена |
+| `promo_percent`, `promo_price` | попуст и цена со попуст денес (празно ако нема акција) |
 | `available_since` | од кога е во продажба |
 
 **SQL:**
 
 ```sql
 CREATE VIEW v_product_catalog AS
-SELECT p.product_id, p.name AS product_name, p.manufacturer,
-       c.name AS category_name, pc.name AS parent_category_name,
-       p.price AS regular_price,
-       pr.percent AS promo_percent,
-       CASE WHEN pr.percent IS NULL THEN p.price
-            ELSE round(p.price * (1 - pr.percent / 100), 2) END            AS final_price,
-       CASE WHEN st.units_in_stock IS NULL THEN 0 ELSE st.units_in_stock END AS units_in_stock,
-       st.units_in_stock IS NOT NULL                                       AS in_stock,
-       rv.avg_rating,
-       CASE WHEN rv.review_count IS NULL THEN 0 ELSE rv.review_count END   AS review_count,
-       at.attributes,
-       p.created_at::date AS available_since
+SELECT p.product_id,
+       p.name                                 AS product_name,
+       p.manufacturer,
+       c.name                                 AS category_name,
+       parent.name                            AS parent_category_name,
+       p.price                                AS regular_price,
+       pr.percent                             AS promo_percent,
+       p.price - p.price * pr.percent / 100   AS promo_price,
+       p.created_at::date                     AS available_since
 FROM product p
-JOIN category c        ON c.category_id = p.category_id
-LEFT JOIN category pc  ON pc.category_id = c.parent_category_id
-LEFT JOIN promotion pr ON pr.product_id = p.product_id AND current_date BETWEEN pr.start_date AND pr.end_date
-LEFT JOIN (SELECT product_id, count(*) AS units_in_stock
-           FROM serial_number WHERE status = 'in_stock'
-           GROUP BY product_id) st ON st.product_id = p.product_id
-LEFT JOIN (SELECT oi.product_id, round(avg(r.rating), 2) AS avg_rating, count(*) AS review_count
-           FROM review r JOIN order_item oi ON oi.order_item_id = r.order_item_id
-           GROUP BY oi.product_id) rv ON rv.product_id = p.product_id
-LEFT JOIN (SELECT product_id, string_agg(name || ': ' || value, '; ' ORDER BY name) AS attributes
-           FROM product_attribute GROUP BY product_id) at ON at.product_id = p.product_id
-WHERE p.is_active;
+         JOIN category c ON c.category_id = p.category_id
+         LEFT JOIN category parent ON parent.category_id = c.parent_category_id
+         LEFT JOIN promotion pr
+                   ON pr.product_id = p.product_id
+                       AND pr.start_date <= current_date
+                       AND pr.end_date >= current_date
+WHERE p.is_active = TRUE;
 ```
 
 **Користење:**
 
 ```sql
-SELECT * FROM v_product_catalog WHERE category_name = 'Gaming лаптопи' ORDER BY final_price;
-SELECT * FROM v_product_catalog WHERE product_id = 42;
+SELECT * FROM v_product_catalog WHERE category_name = 'Gaming лаптопи' ORDER BY regular_price;
+SELECT * FROM v_product_catalog WHERE promo_percent IS NOT NULL;   -- производи на акција денес
 ```
 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- product_id | product_name                  | category_name | final_price | units_in_stock | avg_rating | review_count
-       1779 | Samsung Crystal UHD 8C979 55" | Телевизори    |    29090.00 |             30 |       4.38 |           24
-        287 | Corsair RM 91387 750W         | Напојувања    |     8890.00 |             27 |       4.36 |           22
-       1876 | AMD Ryzen 7 BA176 7800X3D     | Процесори     |    14590.00 |              5 |       4.35 |           46
+ product_id |              product_name              | parent_category_name | regular_price | promo_percent | promo_price 
+------------+----------------------------------------+----------------------+---------------+---------------+-------------
+       2435 | Acer Nitro 5 B1735 16GB/512GB RTX 4050 | Лаптопи              |      38590.00 |               |            
+       2627 | Acer Nitro 5 4D927 8GB/512GB RTX 3050  | Лаптопи              |      44690.00 |               |            
+       1667 | Acer Nitro 5 15867 8GB/512GB RTX 3050  | Лаптопи              |      46690.00 |               |            
+       1730 | MSI Katana 85930 16GB/1TB RTX 4060     | Лаптопи              |      48090.00 |               |            
+       2819 | Acer Nitro 5 28219 16GB/512GB RTX 4050 | Лаптопи              |      48390.00 |               |
 ```
 
-### 5.3 `v_warehouse_stock` (Член 1 — Магацин)
+### 5.3 `v_warehouse_stock` (Член 1 — Магацин, поедноставен)
 
-**Намена:** Табла за магационерите и набавката: што има на залиха, што се продава и што треба да се нарача, по магацин.
+**Намена:** Колку парчиња од секој производ има на залиха во секој магацин и колку вреди залихата.
 
-**Табели:** `serial_number`, `order_item`, `orders`, `warehouse`, `product`, `product_supplier`
+**Табели:** `serial_number`, `warehouse`, `product`
 
 **Како работи:**
 
-1. **Внатрешно подпрашање `s`** работи над `serial_number`, каде секое парче е еден ред:
-   - `LEFT JOIN order_item` и `LEFT JOIN orders` го наоѓаат датумот на нарачката за продадените парчиња; `LEFT` е затоа што парчињата на залиха немаат нарачка;
-   - `WHERE` задржува парчиња на залиха, резервирани или дефектни, **или** продадени во последните 90 дена;
-   - `GROUP BY warehouse_id, product_id` дава еден ред за секој магацин и производ;
-   - `count(*) FILTER (WHERE …)` во истиот ред брои по статус: на залиха, резервирани, дефектни, продадени во последните 90 дена.
-2. **`JOIN warehouse`** и **`JOIN product`** ги додаваат имињата.
-3. **Подпрашање `ps`**: најниската набавна цена на производот кај сите добавувачи.
-4. **Пресметки:**
-   - `avg_monthly_sales` = продажба за 90 дена / 3;
-   - `stock_value` = парчиња на залиха × најниска набавна цена;
-   - `stock_status`: `нема залиха` (залиха 0, а има продажба), `нарачај` (залиха помала од месечната продажба), `доволно` (останато).
+1. **Подпрашање во FROM** (`agg`, како `view_current_warehouse_stock` во референтниот документ): од `serial_number` ги зема парчињата со статус `in_stock`, ги групира по магацин и производ (`GROUP BY`) и ги брои (`count(*)`).
+2. **`JOIN warehouse`** и **`JOIN product`** ги додаваат имињата и цената.
+3. `stock_value` = парчиња × продажна цена.
 
 **Колони:**
 
@@ -407,64 +416,52 @@ SELECT * FROM v_product_catalog WHERE product_id = 42;
 | --- | --- |
 | `warehouse_id`, `warehouse_name`, `city` | магацин |
 | `product_id`, `product_name` | производ |
-| `in_stock`, `reserved`, `defective` | парчиња по статус |
-| `sold_last_90_days`, `avg_monthly_sales` | продажба од тој магацин |
-| `min_purchase_price`, `stock_value` | набавна цена и вредност на залихата |
-| `stock_status` | доволно / нарачај / нема залиха |
+| `units_in_stock` | парчиња на залиха |
+| `unit_price` | продажна цена |
+| `stock_value` | вредност на залихата |
 
 **SQL:**
 
 ```sql
 CREATE VIEW v_warehouse_stock AS
-SELECT w.warehouse_id,
-       w.name                                                   AS warehouse_name,
+SELECT agg.warehouse_id,
+       w.name                       AS warehouse_name,
        w.city,
-       p.product_id,
-       p.name                                                   AS product_name,
-       s.in_stock,
-       s.reserved,
-       s.defective,
-       s.sold_last_90_days,
-       round(s.sold_last_90_days / 3.0, 1)                      AS avg_monthly_sales,
-       ps.min_purchase_price,
-       round(s.in_stock * ps.min_purchase_price, 2)             AS stock_value,
-       CASE WHEN s.in_stock = 0 AND s.sold_last_90_days > 0 THEN 'нема залиха'
-            WHEN s.in_stock < s.sold_last_90_days / 3.0         THEN 'нарачај'
-            ELSE 'доволно' END                                  AS stock_status
-FROM (SELECT sn.warehouse_id, sn.product_id,
-             count(*) FILTER (WHERE sn.status = 'in_stock')  AS in_stock,
-             count(*) FILTER (WHERE sn.status = 'reserved')  AS reserved,
-             count(*) FILTER (WHERE sn.status = 'defective') AS defective,
-             count(*) FILTER (WHERE sn.status = 'sold'
-                                AND o.date_ordered >= current_date - 90) AS sold_last_90_days
-      FROM serial_number sn
-      LEFT JOIN order_item oi ON oi.order_item_id = sn.order_item_id
-      LEFT JOIN orders o      ON o.order_id = oi.order_id
-      WHERE sn.status IN ('in_stock', 'reserved', 'defective')
-         OR o.date_ordered >= current_date - 90
-      GROUP BY sn.warehouse_id, sn.product_id) s
-JOIN warehouse w ON w.warehouse_id = s.warehouse_id
-JOIN product p   ON p.product_id = s.product_id
-LEFT JOIN (SELECT product_id, min(purchase_price) AS min_purchase_price
-           FROM product_supplier GROUP BY product_id) ps ON ps.product_id = p.product_id;
+       agg.product_id,
+       p.name                       AS product_name,
+       agg.units_in_stock,
+       p.price                      AS unit_price,
+       agg.units_in_stock * p.price AS stock_value
+FROM (SELECT s.warehouse_id,
+             s.product_id,
+             count(*) AS units_in_stock
+      FROM serial_number s
+      WHERE s.status = 'in_stock'
+      GROUP BY s.warehouse_id, s.product_id) agg
+         JOIN warehouse w ON w.warehouse_id = agg.warehouse_id
+         JOIN product p ON p.product_id = agg.product_id;
 ```
 
 **Користење:**
 
 ```sql
-SELECT * FROM v_warehouse_stock WHERE warehouse_id = 1 AND stock_status <> 'доволно';   -- листа за набавка за Скопје 1
+SELECT * FROM v_warehouse_stock WHERE warehouse_id = 1 ORDER BY stock_value DESC;
+SELECT * FROM v_warehouse_stock WHERE product_id = 42;   -- каде има од производот
 ```
 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- warehouse_name       | product_name                     | in_stock | reserved | sold_last_90_days | avg_monthly_sales | stock_status
- Скопје 1 — централен | Targus City Smart C8224 15.6"    |        2 |      117 |              1509 |             503.0 | нарачај
- Скопје 1 — централен | Samsung Galaxy S B4355 8GB/128GB |        2 |       15 |               142 |              47.3 | нарачај
- Скопје 1 — централен | Anker PowerCore 8B535 26800mAh   |        0 |        7 |                90 |              30.0 | нема залиха
+    warehouse_name    |               product_name                | units_in_stock | unit_price | stock_value 
+----------------------+-------------------------------------------+----------------+------------+-------------
+ Скопје 1 — централен | Lenovo Legion 5 01413 32GB/1TB RTX 4070   |             12 |  101990.00 |  1223880.00
+ Скопје 1 — централен | LG OLED 09596 55"                         |              8 |  135590.00 |  1084720.00
+ Скопје 1 — централен | Lenovo Legion 5 63405 16GB/512GB RTX 4060 |              9 |  119390.00 |  1074510.00
+ Скопје 1 — централен | Lenovo Legion 5 F4665 16GB/512GB RTX 4060 |              9 |  115690.00 |  1041210.00
+ Скопје 1 — централен | LG OLED 5C452 65"                         |              9 |  106990.00 |   962910.00
 ```
 
-### 5.4 `v_order_details` (Член 2 — Нарачки)
+### 5.4 `v_order_details` (Член 2 — Нарачки, посложен)
 
 **Намена:** Екранот „Детали за нарачка“ во администрацијата и „Мои нарачки“ кај купувачот.
 
@@ -472,13 +469,14 @@ SELECT * FROM v_warehouse_stock WHERE warehouse_id = 1 AND stock_status <> 'до
 
 **Како работи:**
 
-1. Почнува од **`orders`**, по еден ред по нарачка.
-2. **`JOIN customer`** дава име и email на купувачот.
-3. **`JOIN address`** ја зема адресата **на која се испорачува** (`o.address_id`) и ја спојува во еден текст `улица број, град, држава`. Ако нема број, `CASE` го прескокнува.
-4. **`LEFT JOIN shipping`**: статус, курир, tracking број, датуми на испраќање и достава. `LEFT` е затоа што откажаните и неплатените нарачки немаат пратка.
-5. **`JOIN LATERAL` над `order_item`**: за **оваа** нарачка брои ставки и собира парчиња. `LATERAL` значи дека подпрашањето го гледа `o.order_id` од тековниот ред.
-6. **`LEFT JOIN LATERAL` над `installments`**: вкупно рати, платени рати (`count(t.paid_at)` ги брои само тие со датум на плаќање) и преостанат долг (`sum(CASE WHEN неплатена THEN износ ELSE 0 END)`). `HAVING count(*) > 0` значи: ако нарачката нема рати, колоните остануваат празни.
-7. `delivery_days` = датум на достава − датум на нарачка.
+1. Почнува од **`orders`**, по еден ред по нарачка. **`JOIN customer`** дава име и email на купувачот.
+2. **`JOIN address`** ја зема адресата на која се испорачува нарачката и ја спојува во еден текст со `||`.
+3. **`LEFT JOIN shipping`**: статус, курир, tracking број, датуми. `LEFT` е затоа што откажаните и неплатените нарачки немаат пратка.
+4. **Три подпрашања во FROM**, секое групирано по `order_id`:
+   - `it` (од `order_item`): број на ставки (`count(*)`) и парчиња (`sum(quantity)`). Секоја нарачка има ставки, па е `JOIN`;
+   - `inst` (од `installments`): вкупен број рати;
+   - `unpaid` (од `installments` со `WHERE paid_at IS NULL`): број на неплатени рати и преостанат долг (`sum(amount)`).
+5. `inst` и `unpaid` се со **`LEFT JOIN`**, бидејќи повеќето нарачки немаат рати. Тогаш колоните се празни.
 
 **Колони:**
 
@@ -489,34 +487,52 @@ SELECT * FROM v_warehouse_stock WHERE warehouse_id = 1 AND stock_status <> 'до
 | `delivery_address` | адреса за достава во еден текст |
 | `method_payment`, `date_paid`, `amount` | плаќање |
 | `item_lines`, `units` | број на ставки и парчиња |
-| `shipping_status`, `carrier`, `tracking_number`, `shipped_date`, `delivered_date`, `delivery_days` | пратка |
-| `installments_total`, `installments_paid`, `amount_outstanding` | рати: вкупно`, `платени`, `преостанат долг |
+| `shipping_status`, `carrier`, `tracking_number`, `shipped_date`, `delivered_date` | пратка |
+| `installments_total`, `installments_unpaid`, `amount_outstanding` | рати: вкупно`, `неплатени`, `преостанат долг (празно ако нема) |
 
 **SQL:**
 
 ```sql
 CREATE VIEW v_order_details AS
-SELECT o.order_id, o.date_ordered, o.status AS order_status, o.customer_id,
-       c.name || ' ' || c.surname AS customer_name, c.email AS customer_email,
-       CASE WHEN a.number IS NULL THEN a.street ELSE a.street || ' ' || a.number END
-           || ', ' || a.city || ', ' || a.country                           AS delivery_address,
-       o.method_payment, o.date_paid, o.amount,
-       it.item_lines, it.units,
-       s.status AS shipping_status, s.carrier, s.tracking_number,
-       s.date AS shipped_date, s.delivered_date,
-       s.delivered_date - o.date_ordered::date AS delivery_days,
-       ins.installments_total, ins.installments_paid, ins.amount_outstanding
+SELECT o.order_id,
+       o.date_ordered,
+       o.status                      AS order_status,
+       o.customer_id,
+       cu.name || ' ' || cu.surname  AS customer_name,
+       cu.email                      AS customer_email,
+       a.street || ' ' || a.number || ', ' || a.city || ', ' || a.country AS delivery_address,
+       o.method_payment,
+       o.date_paid,
+       o.amount,
+       it.item_lines,
+       it.units,
+       sh.status                     AS shipping_status,
+       sh.carrier,
+       sh.tracking_number,
+       sh.date                       AS shipped_date,
+       sh.delivered_date,
+       inst.installments_total,
+       unpaid.installments_unpaid,
+       unpaid.amount_outstanding
 FROM orders o
-JOIN customer c      ON c.customer_id = o.customer_id
-JOIN address a       ON a.address_id = o.address_id
-LEFT JOIN shipping s ON s.shipping_id = o.shipping_id
-JOIN LATERAL (SELECT count(*) AS item_lines, sum(oi.quantity) AS units
-              FROM order_item oi WHERE oi.order_id = o.order_id) it ON true
-LEFT JOIN LATERAL (SELECT count(*) AS installments_total,
-                          count(t.paid_at) AS installments_paid,
-                          sum(CASE WHEN t.paid_at IS NULL THEN t.amount ELSE 0 END) AS amount_outstanding
-                   FROM installments t WHERE t.order_id = o.order_id
-                   HAVING count(*) > 0) ins ON true;
+         JOIN customer cu ON cu.customer_id = o.customer_id
+         JOIN address a ON a.address_id = o.address_id
+         LEFT JOIN shipping sh ON sh.shipping_id = o.shipping_id
+         JOIN (SELECT oi.order_id,
+                      count(*)         AS item_lines,
+                      sum(oi.quantity) AS units
+               FROM order_item oi
+               GROUP BY oi.order_id) it ON it.order_id = o.order_id
+         LEFT JOIN (SELECT i.order_id,
+                           count(*) AS installments_total
+                    FROM installments i
+                    GROUP BY i.order_id) inst ON inst.order_id = o.order_id
+         LEFT JOIN (SELECT i.order_id,
+                           count(*)      AS installments_unpaid,
+                           sum(i.amount) AS amount_outstanding
+                    FROM installments i
+                    WHERE i.paid_at IS NULL
+                    GROUP BY i.order_id) unpaid ON unpaid.order_id = o.order_id;
 ```
 
 **Користење:**
@@ -529,267 +545,219 @@ SELECT * FROM v_order_details WHERE customer_id = 42 ORDER BY date_ordered DESC;
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- order_id | date_ordered | order_status | customer_name  | method_payment |  amount   | item_lines | units | shipping_status | installments_total | installments_paid | amount_outstanding
-   500934 | 2026-09-30   | paid         | Melina Taccola | installments   |  59990.00 |          1 |     1 | preparing       |                 12 |                 0 |           59990.00
-      104 | 2021-01-02   | delivered    | Kay van Mil    | installments   | 101980.00 |          1 |     2 | delivered       |                  6 |                 6 |               0.00
+ order_id | date_ordered | order_status | customer_name  |          delivery_address          |  amount  | item_lines | units | shipping_status | installments_total | installments_unpaid | amount_outstanding 
+----------+--------------+--------------+----------------+------------------------------------+----------+------------+-------+-----------------+--------------------+---------------------+--------------------
+   500934 | 2026-09-30   | paid         | Melina Taccola | Viale Veronica 113, Pellare, Italy | 59990.00 |          1 |     1 | preparing       |                 12 |                  12 |           59990.00
 ```
 
-### 5.5 `v_monthly_sales_by_category` (Член 2 — Нарачки)
+### 5.5 `v_order_items` (Член 2 — Нарачки, поедноставен)
 
-**Намена:** Месечен извештај за менаџментот: колку се продало по главна категорија и дали расте во однос на претходната година.
+**Намена:** Ставките на нарачката со производ, категорија и износ по ставка, т.е. сметката.
 
-**Табели:** `order_item`, `orders`, `product`, `category` (×2)
+**Табели:** `order_item`, `orders`, `product`, `category`
 
 **Како работи:**
 
-1. **CTE `monthly`**:
-   - тргнува од ставките и ги исклучува откажаните (`WHERE oi.status <> 'cancelled'`);
-   - преку `orders` го зема месецот (`date_trunc('month', date_ordered)`);
-   - преку `product → category → родител` ја наоѓа **главната категорија**: ако категоријата има родител, се зема родителот, инаку самата категорија (`CASE`);
-   - `GROUP BY месец, главна категорија` брои различни нарачки (`count(DISTINCT order_id)`), собира парчиња и приход (`quantity × unit_price`, цената при купување).
-2. **CTE `month_total`**: вкупниот приход за секој месец.
-3. **Главниот SELECT**:
-   - `JOIN month_total`: удел во месецот = приход на категоријата / вкупно за месецот × 100;
-   - `LEFT JOIN monthly ly`: истиот CTE уште еднаш, за **истиот месец претходната година** и иста категорија. Од тоа се пресметува раст во %. За 2021 нема претходна година, па колоните се празни;
-   - `avg_unit_price` = приход / парчиња.
+1. Секоја ставка се спојува со нарачката (датум), производот и неговата категорија.
+2. `unit_price` е цената **во моментот на купување** (од `order_item`), не тековната цена на производот.
+3. `line_total` = количина × цена.
 
 **Колони:**
 
 | Колона | Значење |
 | --- | --- |
-| `month` | прв ден од месецот |
-| `main_category_id`, `main_category` | главна категорија |
-| `orders`, `units`, `revenue` | нарачки`, `парчиња`, `приход (ден.) |
-| `avg_unit_price` | просечна цена по парче |
-| `share_of_month_pct` | % од вкупниот приход во месецот |
-| `revenue_same_month_last_year`, `yoy_growth_pct` | приход пред една година и раст во % |
+| `order_item_id`, `order_id`, `date_ordered` | ставка и нарачка |
+| `product_id`, `product_name`, `category_name` | производ |
+| `quantity`, `unit_price`, `line_total` | количина`, `цена при купување`, `износ |
+| `status` | статус на ставката |
 
 **SQL:**
 
 ```sql
-CREATE VIEW v_monthly_sales_by_category AS
-WITH monthly AS (
-    SELECT date_trunc('month', o.date_ordered)::date AS month,
-           CASE WHEN pc.category_id IS NULL THEN c.category_id ELSE pc.category_id END AS main_category_id,
-           CASE WHEN pc.category_id IS NULL THEN c.name        ELSE pc.name        END AS main_category,
-           count(DISTINCT o.order_id) AS orders,
-           sum(oi.quantity) AS units,
-           sum(oi.quantity * oi.unit_price) AS revenue
-    FROM order_item oi
-    JOIN orders o         ON o.order_id = oi.order_id
-    JOIN product p        ON p.product_id = oi.product_id
-    JOIN category c       ON c.category_id = p.category_id
-    LEFT JOIN category pc ON pc.category_id = c.parent_category_id
-    WHERE oi.status <> 'cancelled'
-    GROUP BY 1, 2, 3
-),
-month_total AS (SELECT month, sum(revenue) AS total_revenue FROM monthly GROUP BY month)
-SELECT m.month, m.main_category_id, m.main_category, m.orders, m.units, m.revenue,
-       round(m.revenue / m.units, 2)                       AS avg_unit_price,
-       round(100.0 * m.revenue / mt.total_revenue, 1)      AS share_of_month_pct,
-       ly.revenue                                          AS revenue_same_month_last_year,
-       round(100.0 * (m.revenue / ly.revenue - 1), 1)      AS yoy_growth_pct
-FROM monthly m
-JOIN month_total mt ON mt.month = m.month
-LEFT JOIN monthly ly ON ly.main_category_id = m.main_category_id
-                    AND ly.month = (m.month - interval '1 year')::date;
+CREATE VIEW v_order_items AS
+SELECT oi.order_item_id,
+       oi.order_id,
+       o.date_ordered,
+       p.product_id,
+       p.name                      AS product_name,
+       c.name                      AS category_name,
+       oi.quantity,
+       oi.unit_price,
+       oi.quantity * oi.unit_price AS line_total,
+       oi.status
+FROM order_item oi
+         JOIN orders o ON o.order_id = oi.order_id
+         JOIN product p ON p.product_id = oi.product_id
+         JOIN category c ON c.category_id = p.category_id;
 ```
 
 **Користење:**
 
 ```sql
-SELECT * FROM v_monthly_sales_by_category WHERE month = '2025-11-01' ORDER BY revenue DESC;
-SELECT * FROM v_monthly_sales_by_category WHERE main_category = 'Лаптопи' ORDER BY month;
+SELECT * FROM v_order_items WHERE order_id = 123456;
+SELECT category_name, sum(line_total) FROM v_order_items WHERE date_ordered >= '2025-11-01' AND date_ordered < '2025-12-01' GROUP BY category_name;
 ```
 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- month      | main_category    | orders | units |   revenue    | share_of_month_pct | yoy_growth_pct
- 2025-11-01 | Лаптопи          |   2912 |  3304 | 211390255.60 |               45.4 |           34.1
- 2025-11-01 | Мобилни телефони |   2162 |  2444 |  75951221.40 |               16.3 |           97.1
- 2025-11-01 | Монитори         |   1360 |  1531 |  21617064.70 |                4.6 |          -15.1
+ order_id |            product_name            | category_name  | quantity | unit_price | line_total 
+----------+------------------------------------+----------------+----------+------------+------------
+   501032 | MSI PRO 74173 H610M                | Матични плочи  |        2 |    7290.00 |   14580.00
+   501032 | HP ProBook 450 7D793 i5/16GB/512GB | Бизнис лаптопи |        1 |   57990.00 |   57990.00
 ```
 
-### 5.6 `v_overdue_installments` (Член 2 — Плаќање)
+### 5.6 `v_overdue_installments` (Член 2 — Плаќање, поедноставен)
 
-**Намена:** Листа за финансии: кој доцни со ратите, со колку пари и колку долго.
+**Намена:** Листа за финансии: рати што не се платени, а рокот им поминал, со купувачот за контакт.
 
 **Табели:** `installments`, `orders`, `customer`
 
 **Како работи:**
 
-1. Почнува од **`installments`**. `WHERE` ги задржува само ратите **без датум на плаќање** чиј рок **поминал** (`due_date < current_date`).
-2. **`JOIN orders` → `JOIN customer`**: на кој купувач му припаѓа ратата, со email и телефон за контакт.
-3. **Подпрашање `n`**: колку рати има целиот план на нарачката, за приказ „рата 2 од 6“.
-4. **Подпрашање `ct`**: за секој купувач, вкупен доспеан долг и број на доспеани рати (истиот `WHERE`, `GROUP BY customer_id`). Се додава на секоја рата за сортирање по најголеми должници.
-5. **Пресметки:** `days_overdue` = денес − рок; `overdue_bucket` (`CASE`): `до 30 дена`, `31–90 дена`, `90+ дена`.
+1. Почнува од **`installments`**. `WHERE paid_at IS NULL AND due_date < current_date` ги задржува само неплатените рати со поминат рок.
+2. **`JOIN orders` → `JOIN customer`**: купувачот со email и телефон.
+3. `days_overdue` = денес − рок.
 
 **Колони:**
 
 | Колона | Значење |
 | --- | --- |
-| `installment_id`, `order_id`, `installment_no`, `installments_in_plan` | рата и план |
+| `installment_id`, `order_id`, `installment_no` | рата |
 | `bank`, `amount`, `due_date` | банка`, `износ`, `рок |
-| `days_overdue`, `overdue_bucket` | денови доцнење и група |
+| `days_overdue` | денови доцнење |
 | `customer_id`, `customer_name`, `email`, `phone` | купувач за контакт |
-| `customer_total_overdue`, `customer_overdue_count` | вкупен доспеан долг на купувачот и број на рати |
 
 **SQL:**
 
 ```sql
 CREATE VIEW v_overdue_installments AS
-SELECT t.installment_id, t.order_id, t.installment_no, n.installments_in_plan, t.bank, t.amount, t.due_date,
-       current_date - t.due_date AS days_overdue,
-       CASE WHEN current_date - t.due_date > 90 THEN '90+ дена'
-            WHEN current_date - t.due_date > 30 THEN '31–90 дена'
-            ELSE 'до 30 дена' END AS overdue_bucket,
-       c.customer_id, c.name || ' ' || c.surname AS customer_name, c.email, c.phone,
-       ct.customer_total_overdue, ct.customer_overdue_count
-FROM installments t
-JOIN orders o   ON o.order_id = t.order_id
-JOIN customer c ON c.customer_id = o.customer_id
-JOIN (SELECT order_id, count(*) AS installments_in_plan FROM installments GROUP BY order_id) n
-     ON n.order_id = t.order_id
-JOIN (SELECT o2.customer_id, sum(t2.amount) AS customer_total_overdue, count(*) AS customer_overdue_count
-      FROM installments t2 JOIN orders o2 ON o2.order_id = t2.order_id
-      WHERE t2.paid_at IS NULL AND t2.due_date < current_date
-      GROUP BY o2.customer_id) ct ON ct.customer_id = c.customer_id
-WHERE t.paid_at IS NULL AND t.due_date < current_date;
+SELECT i.installment_id,
+       i.order_id,
+       i.installment_no,
+       i.bank,
+       i.amount,
+       i.due_date,
+       current_date - i.due_date     AS days_overdue,
+       cu.customer_id,
+       cu.name || ' ' || cu.surname  AS customer_name,
+       cu.email,
+       cu.phone
+FROM installments i
+         JOIN orders o ON o.order_id = i.order_id
+         JOIN customer cu ON cu.customer_id = o.customer_id
+WHERE i.paid_at IS NULL
+  AND i.due_date < current_date;
 ```
 
 **Користење:**
 
 ```sql
-SELECT * FROM v_overdue_installments WHERE overdue_bucket = '90+ дена' ORDER BY customer_total_overdue DESC;
-SELECT overdue_bucket, count(*), sum(amount) FROM v_overdue_installments GROUP BY overdue_bucket;
+SELECT * FROM v_overdue_installments ORDER BY days_overdue DESC;
+SELECT * FROM v_overdue_installments WHERE customer_id = 42;
 ```
 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- overdue_bucket | installments |   amount    | customers
- до 30 дена     |         1155 | 10579104.34 |      1142
- 31–90 дена     |         1138 | 10839299.47 |      1099
- 90+ дена       |         1046 | 10017566.25 |       961
+ installment_id | order_id | installment_no |      bank       |  amount  |  due_date  | days_overdue |  customer_name  
+----------------+----------+----------------+-----------------+----------+------------+--------------+-----------------
+            418 |     3207 |              1 | Силк Роуд Банка | 12595.00 | 2021-03-06 |         2095 | Elena Galijn
+            727 |     5527 |              1 | Силк Роуд Банка |  2615.00 | 2021-04-02 |         2068 | Leyre Navarrete
+            736 |     5645 |              1 | ПроКредит Банка |  6863.33 | 2021-04-03 |         2067 | Leyre Navarrete
+            198 |     1338 |              3 | НЛБ Банка       |  1557.50 | 2021-04-16 |         2054 | Olimpia Roselló
+            908 |     6724 |              2 | Шпаркасе Банка  | 43791.67 | 2021-05-13 |         2027 | Lovre Tudor
 ```
 
-### 5.7 `v_customer_overview` (Член 3 — Купувачи)
+### 5.7 `v_customer_overview` (Член 3 — Купувачи, посложен)
 
-**Намена:** CRM профил: на поддршката и маркетингот им покажува кој е купувачот, колку купува и колку е вреден.
+**Намена:** CRM профил: на поддршката и маркетингот им покажува кој е купувачот и колку купува.
 
-**Табели:** `customer`, `address`, `orders`, `order_item`, `returns`, `review`, `customer_support_report`
+**Табели:** `customer`, `address`, `orders`, `order_item`, `returns`, `customer_support_report`
 
 **Како работи:**
 
-1. Почнува од **`customer`**. `JOIN address` ја зема **примарната адреса** (`address_id = customer_id`) за град и држава.
-2. **Подпрашање `os`** (по купувач, од `orders`) пресметува:
-   - број на неоткажани нарачки (`count(*) FILTER (WHERE status <> 'cancelled')`) и број на откажани;
-   - вкупно потрошено (збир на износите на неоткажаните);
-   - прва нарачка и последна неоткажана нарачка.
-3. **Подпрашање `rs`**: од `orders → order_item → returns / review` брои враќања и рецензии на купувачот. `count(DISTINCT …)` спречува двојно броење.
-4. **Подпрашање `sp`**: број на пријави до поддршката.
-5. Сите три се со **`LEFT JOIN`**, бидејќи купувач може да нема нарачки, враќања или пријави. Тогаш `CASE WHEN … IS NULL THEN 0` прикажува 0.
-6. **Пресметки:**
-   - `avg_order_value` = потрошено / број на нарачки;
-   - `days_since_last_order` = денес − последна нарачка;
-   - `segment` (`CASE`, по ред):
-     - `без нарачка` — нема ниту една нарачка;
-     - `VIP` — потрошил ≥ 500.000 ден.;
-     - `неактивен` — последната нарачка е пред повеќе од 365 дена;
-     - `нов` — има една нарачка;
-     - `редовен` — сите останати.
+1. Почнува од **`customer`**. `JOIN address` ја зема примарната адреса (`address_id = customer_id`) за град и држава.
+2. **Три подпрашања во FROM**, секое групирано по `customer_id`:
+   - `os` (од `orders` со `WHERE status <> 'cancelled'`): број на нарачки (`count(*)`) и вкупно потрошено (`sum(amount)`);
+   - `rs` (`returns → order_item → orders`): број на враќања;
+   - `sp` (од `customer_support_report`): број на пријави до поддршката.
+3. Сите три се со **`LEFT JOIN`**, бидејќи купувачот може да нема нарачки, враќања или пријави. Тогаш колоната е празна.
 
 **Колони:**
 
 | Колона | Значење |
 | --- | --- |
-| `customer_id`, `customer_name`, `email`, `city`, `country` | купувач |
+| `customer_id`, `customer_name`, `email`, `phone`, `city`, `country` | купувач |
 | `registered_on`, `is_active` | регистрација и статус |
-| `orders_count`, `cancelled_count` | нарачки и откажани |
-| `total_spent`, `avg_order_value` | потрошено и просечна нарачка |
-| `first_order`, `last_order`, `days_since_last_order` | активност |
-| `returns_count`, `reviews_count`, `support_tickets` | постпродажба |
-| `segment` | VIP / редовен / нов / неактивен / без нарачка |
+| `orders_count`, `total_spent` | неоткажани нарачки и потрошено |
+| `returns_count` | враќања |
+| `support_tickets` | пријави до поддршка |
 
 **SQL:**
 
 ```sql
 CREATE VIEW v_customer_overview AS
-SELECT c.customer_id, c.name || ' ' || c.surname AS customer_name, c.email, a.city, a.country,
-       c.created_at::date AS registered_on, c.is_active,
-       CASE WHEN os.customer_id IS NULL THEN 0 ELSE os.orders_count END     AS orders_count,
-       CASE WHEN os.customer_id IS NULL THEN 0 ELSE os.cancelled_count END  AS cancelled_count,
-       CASE WHEN os.total_spent IS NULL THEN 0 ELSE os.total_spent END      AS total_spent,
-       CASE WHEN os.orders_count > 0 THEN round(os.total_spent / os.orders_count, 2) END AS avg_order_value,
-       os.first_order::date AS first_order, os.last_order::date AS last_order,
-       current_date - os.last_order::date AS days_since_last_order,
-       CASE WHEN rs.returns_count IS NULL THEN 0 ELSE rs.returns_count END  AS returns_count,
-       CASE WHEN rs.reviews_count IS NULL THEN 0 ELSE rs.reviews_count END  AS reviews_count,
-       CASE WHEN sp.tickets_count IS NULL THEN 0 ELSE sp.tickets_count END  AS support_tickets,
-       CASE WHEN os.customer_id IS NULL                  THEN 'без нарачка'
-            WHEN os.total_spent >= 500000                THEN 'VIP'
-            WHEN current_date - os.last_order::date > 365 THEN 'неактивен'
-            WHEN os.orders_count = 1                     THEN 'нов'
-            ELSE 'редовен' END AS segment
-FROM customer c
-JOIN address a ON a.address_id = c.customer_id
-LEFT JOIN (SELECT customer_id,
-                  count(*) FILTER (WHERE status <> 'cancelled')          AS orders_count,
-                  count(*) FILTER (WHERE status =  'cancelled')          AS cancelled_count,
-                  sum(amount) FILTER (WHERE status <> 'cancelled')       AS total_spent,
-                  min(date_ordered)                                      AS first_order,
-                  max(date_ordered) FILTER (WHERE status <> 'cancelled') AS last_order
-           FROM orders GROUP BY customer_id) os ON os.customer_id = c.customer_id
-LEFT JOIN (SELECT o.customer_id,
-                  count(DISTINCT r.return_id) AS returns_count,
-                  count(DISTINCT v.review_id) AS reviews_count
-           FROM orders o
-           JOIN order_item oi ON oi.order_id = o.order_id
-           LEFT JOIN returns r ON r.order_item_id = oi.order_item_id
-           LEFT JOIN review v  ON v.order_item_id = oi.order_item_id
-           WHERE r.return_id IS NOT NULL OR v.review_id IS NOT NULL
-           GROUP BY o.customer_id) rs ON rs.customer_id = c.customer_id
-LEFT JOIN (SELECT customer_id, count(*) AS tickets_count
-           FROM customer_support_report GROUP BY customer_id) sp ON sp.customer_id = c.customer_id;
+SELECT cu.customer_id,
+       cu.name || ' ' || cu.surname AS customer_name,
+       cu.email,
+       cu.phone,
+       a.city,
+       a.country,
+       cu.created_at::date          AS registered_on,
+       cu.is_active,
+       os.orders_count,
+       os.total_spent,
+       rs.returns_count,
+       sp.support_tickets
+FROM customer cu
+         JOIN address a ON a.address_id = cu.customer_id
+         LEFT JOIN (SELECT o.customer_id,
+                           count(*)      AS orders_count,
+                           sum(o.amount) AS total_spent
+                    FROM orders o
+                    WHERE o.status <> 'cancelled'
+                    GROUP BY o.customer_id) os ON os.customer_id = cu.customer_id
+         LEFT JOIN (SELECT o.customer_id,
+                           count(*) AS returns_count
+                    FROM returns r
+                             JOIN order_item oi ON oi.order_item_id = r.order_item_id
+                             JOIN orders o ON o.order_id = oi.order_id
+                    GROUP BY o.customer_id) rs ON rs.customer_id = cu.customer_id
+         LEFT JOIN (SELECT t.customer_id,
+                           count(*) AS support_tickets
+                    FROM customer_support_report t
+                    GROUP BY t.customer_id) sp ON sp.customer_id = cu.customer_id;
 ```
 
 **Користење:**
 
 ```sql
 SELECT * FROM v_customer_overview WHERE customer_id = 42;
-SELECT segment, count(*), round(avg(total_spent)) FROM v_customer_overview GROUP BY segment;
+SELECT * FROM v_customer_overview WHERE total_spent > 500000 ORDER BY total_spent DESC;   -- најдобри купувачи
 ```
 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- segment     | customers | avg_spent | avg_orders
- редовен     |     31228 |    172891 |        7.6
- VIP         |      6136 |    863482 |       31.3
- без нарачка |      5143 |         0 |        0.0
- нов         |      4357 |     25079 |        1.0
- неактивен   |      3136 |    128717 |        5.3
+ customer_id | customer_name  |   city   | country | orders_count | total_spent | returns_count | support_tickets 
+-------------+----------------+----------+---------+--------------+-------------+---------------+-----------------
+          42 | Jovita Galindo | Asturias | Spain   |           82 |  2125410.10 |             1 |
 ```
 
-### 5.8 `v_return_requests` (Член 3 — Постпродажба)
+### 5.8 `v_return_requests` (Член 3 — Постпродажба, поедноставен)
 
-**Намена:** Екранот на вработените што обработуваат враќања: сè што им треба за да одлучат за барањето.
+**Намена:** Екранот на вработените што обработуваат враќања.
 
-**Табели:** `returns`, `order_item`, `orders`, `customer`, `product`, `shipping`, `employee`, `serial_number`
+**Табели:** `returns`, `order_item`, `orders`, `customer`, `product`, `shipping`, `employee`
 
 **Како работи:**
 
 1. Почнува од **`returns`**, по еден ред по барање.
-2. **`JOIN order_item`** е ставката што се враќа: цена при купување, производ, нарачка.
-3. **`JOIN orders` → `JOIN customer`** е купувачот, со email. **`JOIN product`** е името на производот.
-4. **`LEFT JOIN shipping`** е датумот на достава, за проверка дали барањето е во рокот.
-5. **`LEFT JOIN employee`** е вработениот што го обработил барањето. `LEFT` е затоа што новите барања уште немаат вработен.
-6. **Подпрашање `sn`**: сериските броеви на сите парчиња од ставката, споени во еден текст (`string_agg`). Се обработуваат само ставките што имаат враќање (`IN (SELECT order_item_id FROM returns)`), за да не се читаат милиони сериски броеви.
-7. **Пресметки:**
-   - `refund_amount` = количина × цена при купување;
-   - `days_after_delivery` = датум на барање − датум на достава;
-   - `hours_to_resolve` = време од барањето до решавањето, во часови.
+2. **`JOIN order_item`** е ставката што се враќа (цена при купување). Преку **`orders`** се стига до купувачот, а преку ставката до производот.
+3. **`LEFT JOIN shipping`** го дава датумот на достава. `days_after_delivery` = датум на барањето − датум на доставата, за проверка на рокот од 14 дена.
+4. **`LEFT JOIN employee`** е вработениот што го обработил барањето. `LEFT` е затоа што новите барања уште немаат вработен.
+5. `refund_amount` = вратена количина × цена при купување.
 
 **Колони:**
 
@@ -798,45 +766,38 @@ SELECT segment, count(*), round(avg(total_spent)) FROM v_customer_overview GROUP
 | `return_id`, `requested_on`, `status`, `reason`, `quantity` | барање |
 | `order_id`, `order_item_id`, `product_name`, `unit_price` | што се враќа |
 | `refund_amount` | износ за враќање |
-| `serial_codes` | сериски броеви на парчињата |
 | `customer_id`, `customer_name`, `customer_email` | купувач |
 | `delivered_date`, `days_after_delivery` | проверка на рокот |
-| `handled_by`, `resolved_at`, `hours_to_resolve` | обработка |
+| `handled_by`, `resolved_at` | обработка |
 
 **SQL:**
 
 ```sql
 CREATE VIEW v_return_requests AS
 SELECT r.return_id,
-       r.date                                            AS requested_on,
+       r.date                       AS requested_on,
        r.status,
        r.reason,
        r.quantity,
        oi.order_id,
        oi.order_item_id,
-       p.name                                            AS product_name,
+       p.name                       AS product_name,
        oi.unit_price,
-       r.quantity * oi.unit_price                        AS refund_amount,
-       sn.serial_codes,
-       c.customer_id,
-       c.name || ' ' || c.surname                        AS customer_name,
-       c.email                                           AS customer_email,
-       s.delivered_date,
-       r.date - s.delivered_date                         AS days_after_delivery,
-       e.name || ' ' || e.surname                        AS handled_by,
-       r.resolved_at,
-       round(extract(epoch FROM r.resolved_at - r.date::timestamp) / 3600, 1) AS hours_to_resolve
+       r.quantity * oi.unit_price   AS refund_amount,
+       cu.customer_id,
+       cu.name || ' ' || cu.surname AS customer_name,
+       cu.email                     AS customer_email,
+       sh.delivered_date,
+       r.date - sh.delivered_date   AS days_after_delivery,
+       e.name || ' ' || e.surname   AS handled_by,
+       r.resolved_at
 FROM returns r
-JOIN order_item oi   ON oi.order_item_id = r.order_item_id
-JOIN orders o        ON o.order_id = oi.order_id
-JOIN customer c      ON c.customer_id = o.customer_id
-JOIN product p       ON p.product_id = oi.product_id
-LEFT JOIN shipping s ON s.shipping_id = o.shipping_id
-LEFT JOIN employee e ON e.employee_id = r.employee_id
-LEFT JOIN (SELECT x.order_item_id, string_agg(x.serial_code, ', ' ORDER BY x.serial_code) AS serial_codes
-           FROM serial_number x
-           WHERE x.order_item_id IN (SELECT order_item_id FROM returns)      -- само ставките што имаат враќање
-           GROUP BY x.order_item_id) sn ON sn.order_item_id = oi.order_item_id;
+         JOIN order_item oi ON oi.order_item_id = r.order_item_id
+         JOIN orders o ON o.order_id = oi.order_id
+         JOIN customer cu ON cu.customer_id = o.customer_id
+         JOIN product p ON p.product_id = oi.product_id
+         LEFT JOIN shipping sh ON sh.shipping_id = o.shipping_id
+         LEFT JOIN employee e ON e.employee_id = r.employee_id;
 ```
 
 **Користење:**
@@ -848,79 +809,79 @@ SELECT * FROM v_return_requests WHERE status IN ('requested', 'approved') ORDER 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- return_id | requested_on | status   | reason                           | product_name                              | refund_amount | serial_codes                             | days_after_delivery
-      5272 | 2026-08-31   | approved | Погрешен производ испратен       | AMD Ryzen 5 C8683 7600X                   |       6990.00 | AMD-2026-0000590595                      |                  10
-      5323 | 2026-09-02   | approved | Дефект по неколку дена користење | Lenovo Legion 5 D9481 16GB/512GB RTX 4060 |      68890.00 | LEN-2026-0000595172, LEN-2026-0000595173 |                   1
+ return_id | requested_on |  status  |               product_name                | refund_amount |  customer_name  | days_after_delivery |    handled_by     
+-----------+--------------+----------+-------------------------------------------+---------------+-----------------+---------------------+-------------------
+      5272 | 2026-08-31   | approved | AMD Ryzen 5 C8683 7600X                   |       6990.00 | Mirjana Matana  |                  10 | Бранко Мартинов
+      5299 | 2026-09-01   | approved | LG UltraGear 73570 24" FHD 144Hz          |      28890.00 | Jenny Mitschke  |                   9 | Јосиф Светиевски
+      5292 | 2026-09-01   | approved | Lenovo Yoga Slim 7 02941 Ultra 7/16GB/1TB |      47690.00 | Sönke Henk      |                  10 | Цветанка Наумоска
+      5302 | 2026-09-02   | approved | AMD Ryzen 5 96563 5600                    |       9890.00 | Antonio Sarabia |                   8 | Димка Шијаковска
+      5323 | 2026-09-02   | approved | Lenovo Legion 5 D9481 16GB/512GB RTX 4060 |      68890.00 | Adamo Zarlino   |                   1 | Димка Шијаковска
 ```
 
-### 5.9 `v_support_workload` (Член 3 — Администрација)
+### 5.9 `v_employee_permissions` (Член 3 — Администрација, поедноставен)
 
-**Намена:** Табла за менаџерот на корисничката поддршка: кој вработен колку пријави има и колку брзо ги решава.
+**Намена:** Што смее да прави секој вработен: улоги и дозволи. Апликацијата по ова проверува дали вработениот смее да изврши акција (на пр. `order.refund`).
 
-**Табели:** `employee`, `employee_role`, `role`, `customer_support_report`
+**Табели:** `employee`, `employee_role`, `role`, `role_permission`, `permission`
 
 **Како работи:**
 
-1. **`employee` → `employee_role` → `role`** со услов `ro.role = 'Корисничка поддршка'` ги задржува само вработените со таа улога.
-2. **`LEFT JOIN customer_support_report`**: сите пријави на секој вработен. `LEFT` е за да се прикаже и вработен без ниту една пријава.
-3. **`GROUP BY` по вработен**, а со `FILTER` во истиот ред се бројат: вкупно пријави, отворени (`NOT issue_solved`), решени (`issue_solved`) и пријави во последните 30 дена.
-4. **Пресметки:**
-   - `order_related_pct`: % пријави поврзани со нарачка. `count(t.order_id)` ги брои само тие со `order_id`, а `CASE` спречува делење со 0;
-   - `avg_hours_to_resolve`: просечно време до решение, во часови (`extract(epoch …)` дава секунди, / 3600 = часови);
-   - `median_hours_to_resolve`: медијана со `percentile_cont(0.5) WITHIN GROUP` — средната вредност кога времињата се подредени. Подобра е од просекот кога има неколку многу долги случаи.
+1. **`employee` → `employee_role` → `role`**: улогите на вработениот (M:N).
+2. **`role` → `role_permission` → `permission`**: дозволите на секоја улога (M:N).
+3. Еден ред = вработен + улога + дозвола (како `view_employee_permissions` во референтниот документ).
 
 **Колони:**
 
 | Колона | Значење |
 | --- | --- |
-| `employee_id`, `employee_name`, `is_active` | вработен |
-| `tickets_total`, `tickets_open`, `tickets_solved` | пријави |
-| `tickets_last_30_days` | пријави во последните 30 дена |
-| `order_related_pct` | % поврзани со нарачка |
-| `avg_hours_to_resolve`, `median_hours_to_resolve` | брзина на решавање |
+| `employee_id`, `employee_name`, `email`, `is_active` | вработен |
+| `role` | улога |
+| `permission`, `permission_description` | дозвола (код и опис) |
 
 **SQL:**
 
 ```sql
-CREATE VIEW v_support_workload AS
-SELECT e.employee_id, e.name || ' ' || e.surname AS employee_name, e.is_active,
-       count(t.report_id) AS tickets_total,
-       count(t.report_id) FILTER (WHERE NOT t.issue_solved)          AS tickets_open,
-       count(t.report_id) FILTER (WHERE t.issue_solved)              AS tickets_solved,
-       count(t.report_id) FILTER (WHERE t.date >= current_date - 30) AS tickets_last_30_days,
-       CASE WHEN count(t.report_id) > 0 THEN round(100.0 * count(t.order_id) / count(t.report_id), 1) END AS order_related_pct,
-       round(avg(extract(epoch FROM t.resolved_at - t.date) / 3600)::numeric, 1) AS avg_hours_to_resolve,
-       round((percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM t.resolved_at - t.date) / 3600))::numeric, 1) AS median_hours_to_resolve
+CREATE VIEW v_employee_permissions AS
+SELECT e.employee_id,
+       e.name || ' ' || e.surname AS employee_name,
+       e.email,
+       e.is_active,
+       r.role,
+       p.name                     AS permission,
+       p.description              AS permission_description
 FROM employee e
-JOIN employee_role er ON er.employee_id = e.employee_id
-JOIN role ro          ON ro.role_id = er.role_id AND ro.role = 'Корисничка поддршка'
-LEFT JOIN customer_support_report t ON t.employee_id = e.employee_id
-GROUP BY e.employee_id, e.name, e.surname, e.is_active;
+         JOIN employee_role er ON er.employee_id = e.employee_id
+         JOIN role r ON r.role_id = er.role_id
+         JOIN role_permission rp ON rp.role_id = r.role_id
+         JOIN permission p ON p.permission_id = rp.permission_id;
 ```
 
 **Користење:**
 
 ```sql
-SELECT * FROM v_support_workload ORDER BY tickets_solved DESC;
-SELECT * FROM v_support_workload ORDER BY tickets_open DESC;
+SELECT * FROM v_employee_permissions WHERE employee_id = 22;
+SELECT * FROM v_employee_permissions WHERE employee_id = 22 AND permission = 'order.refund';   -- дали смее
 ```
 
 **Пример излез** (5%, PostgreSQL 16):
 
 ```text
- employee_name     | tickets_total | tickets_open | tickets_solved | order_related_pct | avg_hours_to_resolve | median_hours_to_resolve
- Павле Наумов      |            99 |           14 |             85 |              62.6 |                 61.2 |                    53.3
- Габриел Апостолов |            94 |           12 |             82 |              59.6 |                 64.3 |                    56.4
- Василка Пенева    |            88 |            9 |             79 |              62.5 |                 67.5 |                    54.8
+  employee_name   |     role      |     permission     
+------------------+---------------+--------------------
+ Влатко Србиноски | Администратор | customer.edit
+ Влатко Србиноски | Администратор | customer.view
+ Влатко Србиноски | Администратор | employee.manage
+ Влатко Србиноски | Администратор | installment.manage
+ Влатко Србиноски | Администратор | installment.view
 ```
 
 ### 5.10 Белешка за Фаза 3
 
 Погледите се напишани како што ги бара апликацијата, без дополнителни индекси (во DDL има само индекси за PK и UNIQUE). Неколку ќе бидат бавни на полниот обем и се природни кандидати за оптимизација:
 
-- `v_monthly_sales_by_category` и `v_customer_overview` агрегираат низ 10M+ редици;
-- `v_order_details` бара ставки и рати по `order_id`;
-- `v_warehouse_stock` и `v_product_catalog` бројат сериски броеви по производ.
+- `v_customer_overview` и `v_order_details` групираат низ 10M+ редици во подпрашањата; брзи се само кога условот (`customer_id`, `order_id`) може да се пренесе во подпрашањето и има индекс;
+- `v_warehouse_stock` ги групира сите сериски броеви со статус `in_stock`;
+- `v_overdue_installments` бара неплатени рати по рок.
 
 Мерењата пред и по додавањето индекси ќе бидат во [`03_optimizacija.md`](03_optimizacija.md).
 
@@ -928,7 +889,7 @@ SELECT * FROM v_support_workload ORDER BY tickets_open DESC;
 
 Покрај погледите од делот 5, направена е **втора, поедноставена верзија**: 9 погледи, по 3 за член. Секој поглед е еден чест екран или извештај во апликацијата и користи само основни SQL конструкции: `JOIN`, `LEFT JOIN`, `WHERE`, `GROUP BY` и агрегатни функции (`count`, `sum`, `avg`). **Не се користат** `UNION ALL`, `CASE`, `coalesce`, прозорски функции (`OVER`), CTE и `LATERAL`.
 
-Погледите од делот 5 остануваат непроменети. Двете верзии имаат различни имиња, па можат да постојат истовремено во базата.
+Делот 5 е главната верзија. Двете верзии имаат различни имиња, па можат да постојат истовремено во базата.
 
 **Фајлови:**
 

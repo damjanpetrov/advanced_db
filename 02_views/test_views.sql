@@ -1,45 +1,45 @@
--- =====================================================================
---  Проба на сите 9 погледи: по едно реално прашање од апликацијата, со LIMIT.
---  psql -U postgres -h localhost -d tech_shop_test -f 02_views/test_views.sql > 02_views/test_views_output.txt
--- =====================================================================
+-- Тест на погледите: по едно реално прашање за секој поглед.
+-- Се пушта: psql -U postgres -h localhost -d tech_shop -f 02_views/test_views.sql
 \pset pager off
 \timing on
 
-\echo '== 1. v_category_tree — мени на категории'
-SELECT category_id, category_name, depth, path, own_active_products, subtree_active_products
-FROM v_category_tree ORDER BY path LIMIT 10;
+\echo '== 1. v_category_tree: целото дрво'
+SELECT category_id, category_name, depth, path, root_category, active_products
+FROM v_category_tree ORDER BY path LIMIT 8;
 
-\echo '== 2. v_product_catalog — најоценети производи со барем 20 рецензии'
-SELECT product_id, product_name, category_name, final_price, units_in_stock, avg_rating, review_count
-FROM v_product_catalog WHERE review_count >= 20 ORDER BY avg_rating DESC, review_count DESC LIMIT 5;
+\echo '== 2. v_product_catalog: Gaming лаптопи по цена'
+SELECT product_id, product_name, parent_category_name, regular_price, promo_percent, promo_price
+FROM v_product_catalog WHERE category_name = 'Gaming лаптопи' ORDER BY regular_price LIMIT 5;
 
-\echo '== 3. v_warehouse_stock — што треба да се нарача во Скопје 1'
-SELECT warehouse_name, product_name, in_stock, reserved, sold_last_90_days, avg_monthly_sales, stock_status
-FROM v_warehouse_stock WHERE warehouse_id = 1 AND stock_status <> 'доволно'
-ORDER BY sold_last_90_days DESC LIMIT 5;
+\echo '== 3. v_warehouse_stock: најголема вредност на залиха во магацин 1'
+SELECT warehouse_name, product_name, units_in_stock, unit_price, stock_value
+FROM v_warehouse_stock WHERE warehouse_id = 1 ORDER BY stock_value DESC LIMIT 5;
 
-\echo '== 4. v_order_details — последните 3 нарачки на рати'
-SELECT order_id, date_ordered::date, order_status, customer_name, method_payment, amount, item_lines, units,
-       shipping_status, installments_total, installments_paid, amount_outstanding
-FROM v_order_details WHERE method_payment = 'installments' ORDER BY order_id DESC LIMIT 3;
+\echo '== 4. v_order_details: една нарачка на рати'
+SELECT order_id, date_ordered::date, order_status, customer_name, delivery_address, amount,
+       item_lines, units, shipping_status, installments_total, installments_unpaid, amount_outstanding
+FROM v_order_details
+WHERE order_id = (SELECT max(order_id) FROM installments);
 
-\echo '== 5. v_monthly_sales_by_category — ноември 2025'
-SELECT month, main_category, orders, units, revenue, share_of_month_pct, yoy_growth_pct
-FROM v_monthly_sales_by_category WHERE month = '2025-11-01' ORDER BY revenue DESC;
+\echo '== 5. v_order_items: ставки на една нарачка'
+SELECT order_id, product_name, category_name, quantity, unit_price, line_total
+FROM v_order_items
+WHERE order_id = (SELECT max(order_id) FROM order_item WHERE quantity > 1);
 
-\echo '== 6. v_overdue_installments — доцнење по групи'
-SELECT overdue_bucket, count(*) AS installments, sum(amount) AS amount, count(DISTINCT customer_id) AS customers
-FROM v_overdue_installments GROUP BY overdue_bucket ORDER BY overdue_bucket;
+\echo '== 6. v_overdue_installments: најстари доспеани рати'
+SELECT installment_id, order_id, installment_no, bank, amount, due_date, days_overdue, customer_name
+FROM v_overdue_installments ORDER BY due_date LIMIT 5;
 
-\echo '== 7. v_customer_overview — сегменти на купувачи'
-SELECT segment, count(*) AS customers, round(avg(total_spent)) AS avg_spent, round(avg(orders_count), 1) AS avg_orders
-FROM v_customer_overview GROUP BY segment ORDER BY customers DESC;
+\echo '== 7. v_customer_overview: еден купувач'
+SELECT customer_id, customer_name, city, country, orders_count, total_spent, returns_count, support_tickets
+FROM v_customer_overview WHERE customer_id = 42;
 
-\echo '== 8. v_return_requests — отворени барања'
-SELECT return_id, requested_on, status, reason, product_name, refund_amount, serial_codes, days_after_delivery
+\echo '== 8. v_return_requests: отворени барања'
+SELECT return_id, requested_on, status, product_name, refund_amount, customer_name, days_after_delivery, handled_by
 FROM v_return_requests WHERE status IN ('requested', 'approved') ORDER BY requested_on LIMIT 5;
 
-\echo '== 9. v_support_workload — топ 5 вработени по решени пријави'
-SELECT employee_name, tickets_total, tickets_open, tickets_solved, order_related_pct,
-       avg_hours_to_resolve, median_hours_to_resolve
-FROM v_support_workload ORDER BY tickets_solved DESC LIMIT 5;
+\echo '== 9. v_employee_permissions: дозволи на еден вработен'
+SELECT employee_name, role, permission
+FROM v_employee_permissions
+WHERE employee_id = (SELECT min(employee_id) FROM employee_role WHERE role_id = 1)
+ORDER BY role, permission;
