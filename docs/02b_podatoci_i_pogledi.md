@@ -923,3 +923,473 @@ SELECT * FROM v_support_workload ORDER BY tickets_open DESC;
 - `v_warehouse_stock` и `v_product_catalog` бројат сериски броеви по производ.
 
 Мерењата пред и по додавањето индекси ќе бидат во [`03_optimizacija.md`](03_optimizacija.md).
+
+## 6. Погледи — верзија 2 (поедноставени)
+
+Покрај погледите од делот 5, направена е **втора, поедноставена верзија**: 9 погледи, по 3 за член. Секој поглед е еден чест екран или извештај во апликацијата и користи само основни SQL конструкции: `JOIN`, `LEFT JOIN`, `WHERE`, `GROUP BY` и агрегатни функции (`count`, `sum`, `avg`). **Не се користат** `UNION ALL`, `CASE`, `coalesce`, прозорски функции (`OVER`), CTE и `LATERAL`.
+
+Погледите од делот 5 остануваат непроменети. Двете верзии имаат различни имиња, па можат да постојат истовремено во базата.
+
+**Фајлови:**
+
+- [`02_views/v2/v_member1.sql`](../02_views/v2/v_member1.sql), [`v_member2.sql`](../02_views/v2/v_member2.sql), [`v_member3.sql`](../02_views/v2/v_member3.sql) ги креираат погледите;
+- [`02_views/v2/test_views.sql`](../02_views/v2/test_views.sql) пушта по едно реално прашање за секој поглед.
+
+**Извршување:**
+
+```bash
+for f in 02_views/v2/v_member1.sql 02_views/v2/v_member2.sql 02_views/v2/v_member3.sql; do
+  psql -U postgres -h localhost -d tech_shop -v ON_ERROR_STOP=1 -f "$f"
+done
+psql -U postgres -h localhost -d tech_shop -f 02_views/v2/test_views.sql
+```
+
+> Примерите за излез се од проба на **5% од обемот** (PostgreSQL 16).
+
+### Преглед
+
+| # | Поглед | Член | Каде се користи | SQL |
+| --- | --- | --- | --- | --- |
+| 1 | `v_product_list` | 1 — Каталог | листа на производи | `JOIN`, `LEFT JOIN`, `WHERE` |
+| 2 | `v_promotion_prices` | 1 — Каталог | страница „Акции“ | `JOIN`, пресметка, логички израз |
+| 3 | `v_stock_by_warehouse` | 1 — Магацин | залиха по магацин | `JOIN`, `WHERE`, `GROUP BY`, `count` |
+| 4 | `v_order_summary` | 2 — Нарачки | „Мои нарачки“, екран за нарачка | `JOIN`, `LEFT JOIN` |
+| 5 | `v_order_lines` | 2 — Нарачки | сметка / ставки | `JOIN`, пресметка |
+| 6 | `v_daily_sales` | 2 — Нарачки | извештај за продажба | `WHERE`, `GROUP BY`, `count`/`sum`/`avg` |
+| 7 | `v_customer_addresses` | 3 — Купувачи | избор на адреса при плаќање | `JOIN` преку M:N табела |
+| 8 | `v_product_reviews` | 3 — Постпродажба | рецензии на производ | 4 `JOIN` |
+| 9 | `v_open_support_tickets` | 3 — Поддршка | работна листа за поддршка | `JOIN`, `LEFT JOIN`, `WHERE`, разлика во датуми |
+
+### 6.1 `v_product_list` (Член 1 — Каталог)
+
+**Намена:** Листа на активни производи со категорија и главна категорија. Од неа апликацијата ги прикажува производите во категорија и ги филтрира по производител или цена.
+
+**Табели:** `product`, `category` (×2)
+
+**Како работи:**
+
+1. `product` се спојува со неговата категорија (`JOIN category c`).
+2. `LEFT JOIN category pc` е родителот на категоријата. `LEFT` е затоа што главните категории немаат родител, па таму колоната е празна.
+3. `WHERE p.is_active` ги прикажува само производите што се продаваат.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_product_list AS
+SELECT p.product_id,
+       p.name          AS product_name,
+       p.manufacturer,
+       p.price,
+       c.name          AS category_name,
+       pc.name         AS parent_category_name,
+       p.created_at::date AS available_since
+FROM product p
+JOIN category c       ON c.category_id = p.category_id
+LEFT JOIN category pc ON pc.category_id = c.parent_category_id
+WHERE p.is_active;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_product_list WHERE category_name = 'SSD дискови' ORDER BY price;
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+ product_id |       product_name       | manufacturer |  price  | category_name |  parent_category_name   
+------------+--------------------------+--------------+---------+---------------+-------------------------
+       2973 | Kingston NV2 E3373 500GB | Kingston     | 2190.00 | SSD дискови   | Компјутерски компоненти
+       4509 | Kingston NV2 F8109 1TB   | Kingston     | 2390.00 | SSD дискови   | Компјутерски компоненти
+       2077 | Kingston NV2 81377 500GB | Kingston     | 2390.00 | SSD дискови   | Компјутерски компоненти
+       3293 | Kingston NV2 CA693 2TB   | Kingston     | 2390.00 | SSD дискови   | Компјутерски компоненти
+        285 | Kingston NV2 0E385 500GB | Kingston     | 2490.00 | SSD дискови   | Компјутерски компоненти
+```
+
+### 6.2 `v_promotion_prices` (Член 1 — Каталог)
+
+**Намена:** Сите акции со пресметана цена по попуст. Се користи за страницата „Акции“ и за проверка на попустите од страна на вработените.
+
+**Табели:** `promotion`, `product`
+
+**Како работи:**
+
+1. Секоја акција се спојува со производот за да се добијат името и редовната цена.
+2. `discounted_price` = цена × (1 − процент / 100), заокружено на 2 децимали.
+3. `active_now` е логички израз (`current_date BETWEEN start_date AND end_date`): `true` ако акцијата важи денес. Не е потребен `CASE`, бидејќи самата споредба враќа `true`/`false`.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_promotion_prices AS
+SELECT pr.promotion_id,
+       p.product_id,
+       p.name        AS product_name,
+       p.price       AS regular_price,
+       pr.percent,
+       round(p.price * (1 - pr.percent / 100), 2) AS discounted_price,
+       pr.start_date,
+       pr.end_date,
+       current_date BETWEEN pr.start_date AND pr.end_date AS active_now
+FROM promotion pr
+JOIN product p ON p.product_id = pr.product_id;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_promotion_prices WHERE active_now;   -- акции што важат денес
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+             product_name             | regular_price | percent | discounted_price | start_date |  end_date  | active_now 
+--------------------------------------+---------------+---------+------------------+------------+------------+------------
+ Dell Latitude 5540 E7810 i7/32GB/1TB |      64990.00 |   20.00 |         51992.00 | 2026-10-08 | 2026-10-22 | f
+ Razer BlackWidow 07835 V4            |       5890.00 |   12.00 |          5183.20 | 2026-10-08 | 2026-10-21 | f
+ Sony WH-1000XM BC316 XM4             |      11890.00 |   18.00 |          9749.80 | 2026-10-07 | 2026-10-17 | f
+ Kingston NV2 A9301 2TB               |       5690.00 |   10.00 |          5121.00 | 2026-10-07 | 2026-10-15 | f
+ Anker Nano 88470 30W                 |       1290.00 |    9.00 |          1173.90 | 2026-10-07 | 2026-10-13 | f
+```
+
+### 6.3 `v_stock_by_warehouse` (Член 1 — Магацин)
+
+**Намена:** Колку парчиња од секој производ има на залиха во секој магацин. Се користи за проверка дали производ може да се испорача и од кој магацин.
+
+**Табели:** `serial_number`, `warehouse`, `product`
+
+**Како работи:**
+
+1. Секое парче е еден ред во `serial_number`. `WHERE s.status = 'in_stock'` ги задржува само парчињата на залиха.
+2. `JOIN warehouse` и `JOIN product` ги додаваат имињата.
+3. `GROUP BY` магацин и производ, а `count(*)` го дава бројот на парчиња.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_stock_by_warehouse AS
+SELECT w.warehouse_id,
+       w.name      AS warehouse_name,
+       w.city,
+       p.product_id,
+       p.name      AS product_name,
+       count(*)    AS units_in_stock
+FROM serial_number s
+JOIN warehouse w ON w.warehouse_id = s.warehouse_id
+JOIN product p   ON p.product_id = s.product_id
+WHERE s.status = 'in_stock'
+GROUP BY w.warehouse_id, w.name, w.city, p.product_id, p.name;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_stock_by_warehouse WHERE product_id = 42;   -- каде има од производот
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+    warehouse_name    |      product_name      | units_in_stock 
+----------------------+------------------------+----------------
+ Скопје 1 — централен | AMD Ryzen 5 14623 7600 |              1
+ Скопје 1 — централен | AMD Ryzen 5 1F483 7600 |              1
+ Скопје 1 — централен | AMD Ryzen 5 22691 7600 |              1
+ Скопје 1 — централен | AMD Ryzen 5 24115 7600 |              1
+ Скопје 1 — централен | AMD Ryzen 5 41815 7600 |              1
+```
+
+### 6.4 `v_order_summary` (Член 2 — Нарачки)
+
+**Намена:** Заглавие на нарачката: купувач, адреса за достава, плаќање и пратка на едно место. Се користи за „Мои нарачки“ и за екранот на вработените.
+
+**Табели:** `orders`, `customer`, `address`, `shipping`
+
+**Како работи:**
+
+1. `JOIN customer` го дава купувачот, а `JOIN address` адресата на која се испорачува нарачката.
+2. `LEFT JOIN shipping` ги дава статусот, курирот и tracking бројот. `LEFT` е затоа што откажаните и неплатените нарачки немаат пратка; таму колоните се празни.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_order_summary AS
+SELECT o.order_id,
+       o.date_ordered,
+       o.status,
+       o.amount,
+       o.method_payment,
+       o.date_paid,
+       cu.customer_id,
+       cu.name || ' ' || cu.surname AS customer_name,
+       cu.email,
+       a.street,
+       a.number,
+       a.city,
+       a.country,
+       sh.status          AS shipping_status,
+       sh.carrier,
+       sh.tracking_number,
+       sh.delivered_date
+FROM orders o
+JOIN customer cu      ON cu.customer_id = o.customer_id
+JOIN address a        ON a.address_id = o.address_id
+LEFT JOIN shipping sh ON sh.shipping_id = o.shipping_id;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_order_summary WHERE customer_id = 42 ORDER BY date_ordered DESC;
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+ order_id | date_ordered | status  |  amount  |  method_payment  |    customer_name     |           city           | shipping_status |       carrier       
+----------+--------------+---------+----------+------------------+----------------------+--------------------------+-----------------+---------------------
+   501035 | 2026-09-30   | pending |  7990.00 | cash_on_delivery | Emanuel Waltl        | Drosendorf-Zissersdorf 1 | preparing       | Пошта на Македонија
+   501034 | 2026-09-30   | paid    | 10190.00 | card             | Glauco Montalbán     | Alicante                 | preparing       | Пошта на Македонија
+   501033 | 2026-09-30   | paid    |  7790.00 | card             | Leon Papak           | Kutina                   | preparing       | Пошта на Македонија
+   501032 | 2026-09-30   | pending | 72570.00 | card             | Giuseppina Gilardoni | Volturara Appula         |                 | 
+   501031 | 2026-09-30   | pending | 17090.00 | cash_on_delivery | David Keller         | Staciefurt               | preparing       | Пошта на Македонија
+```
+
+### 6.5 `v_order_lines` (Член 2 — Нарачки)
+
+**Намена:** Ставките на нарачката со производ, категорија и износ по ставка. Тоа е содржината на сметката/фактурата.
+
+**Табели:** `order_item`, `product`, `category`
+
+**Како работи:**
+
+1. Секоја ставка се спојува со производот и неговата категорија.
+2. `unit_price` е цената **во моментот на купување** (од `order_item`), не тековната цена на производот.
+3. `line_total` = количина × цена.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_order_lines AS
+SELECT oi.order_item_id,
+       oi.order_id,
+       p.product_id,
+       p.name                      AS product_name,
+       c.name                      AS category_name,
+       oi.quantity,
+       oi.unit_price,
+       oi.quantity * oi.unit_price AS line_total,
+       oi.status
+FROM order_item oi
+JOIN product p  ON p.product_id = oi.product_id
+JOIN category c ON c.category_id = p.category_id;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_order_lines WHERE order_id = 123456;
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+ order_id |            product_name            | quantity | unit_price | line_total 
+----------+------------------------------------+----------+------------+------------
+   501032 | MSI PRO 74173 H610M                |        2 |    7290.00 |   14580.00
+   501032 | HP ProBook 450 7D793 i5/16GB/512GB |        1 |   57990.00 |   57990.00
+```
+
+### 6.6 `v_daily_sales` (Член 2 — Нарачки)
+
+**Намена:** Продажба по ден: број на нарачки, приход, просечна нарачка и број на купувачи. Основа за дневен/месечен извештај и графикон.
+
+**Табели:** `orders`
+
+**Како работи:**
+
+1. `WHERE o.status <> 'cancelled'` ги исклучува откажаните нарачки.
+2. `GROUP BY o.date_ordered::date` ги групира нарачките по ден (времето се отстранува).
+3. `count(*)`, `sum`, `avg` и `count(DISTINCT customer_id)` ги даваат бројките за денот.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_daily_sales AS
+SELECT o.date_ordered::date        AS day,
+       count(*)                    AS orders,
+       sum(o.amount)               AS revenue,
+       round(avg(o.amount), 2)     AS avg_order_value,
+       count(DISTINCT o.customer_id) AS customers
+FROM orders o
+WHERE o.status <> 'cancelled'
+GROUP BY o.date_ordered::date;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_daily_sales WHERE day >= '2025-11-01' AND day < '2025-12-01' ORDER BY day;
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+    day     | orders |   revenue   | avg_order_value | customers 
+------------+--------+-------------+-----------------+-----------
+ 2025-12-01 |   1425 | 33091929.70 |        23222.41 |      1406
+ 2025-11-26 |   1394 | 32713950.10 |        23467.68 |      1367
+ 2025-11-30 |   1402 | 32302373.30 |        23040.21 |      1379
+ 2025-11-28 |   1381 | 31709305.00 |        22961.12 |      1351
+ 2025-11-27 |   1393 | 31314566.30 |        22479.95 |      1366
+```
+
+### 6.7 `v_customer_addresses` (Член 3 — Купувачи)
+
+**Намена:** Сите адреси на секој купувач, со контакт податоци. Се користи при плаќање, кога купувачот бира адреса за достава.
+
+**Табели:** `customer`, `address_customer`, `address`
+
+**Како работи:**
+
+1. `address_customer` е врската M:N меѓу купувач и адреса.
+2. Двата `JOIN` даваат по еден ред за секоја адреса на купувачот; купувач со две адреси има два реда.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_customer_addresses AS
+SELECT cu.customer_id,
+       cu.name || ' ' || cu.surname AS customer_name,
+       cu.email,
+       cu.phone,
+       a.address_id,
+       a.street,
+       a.number,
+       a.city,
+       a.country
+FROM customer cu
+JOIN address_customer ac ON ac.customer_id = cu.customer_id
+JOIN address a           ON a.address_id = ac.address_id;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_customer_addresses WHERE customer_id = 42;
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+ customer_id |  customer_name   |      street      | number |        city        |  country  
+-------------+------------------+------------------+--------+--------------------+-----------
+          49 | Greca Gremese    | Canale Bocelli   | 136    | Pellare            | Italy
+          49 | Greca Gremese    | Strada Ernesto   | 50     | Pizzo              | Italy
+          77 | Лидија Танческа  | Наум Охридски    | 62     | Неготино           | Macedonia
+          77 | Лидија Танческа  | Георги Димитров  | 44     | Скопје             | Macedonia
+         126 | Nicolò Nicolucci | Borgo Soprano    | 144    | Colognola Al Piano | Italy
+         126 | Nicolò Nicolucci | Canale Gianpaolo | 45     | Volturara Appula   | Italy
+```
+
+### 6.8 `v_product_reviews` (Член 3 — Постпродажба)
+
+**Намена:** Рецензиите со производот и името на купувачот. Се прикажуваат на страницата на производот; од нив лесно се пресметува просечна оценка.
+
+**Табели:** `review`, `order_item`, `product`, `orders`, `customer`
+
+**Како работи:**
+
+1. Рецензијата е врзана за купена ставка (`order_item`). Преку ставката се доаѓа до производот.
+2. Преку `orders` се доаѓа до купувачот што ја напишал рецензијата.
+3. Така се гарантира дека секоја рецензија е од вистински купувач.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_product_reviews AS
+SELECT r.review_id,
+       p.product_id,
+       p.name                       AS product_name,
+       r.rating,
+       r.comment,
+       r.date::date                 AS review_date,
+       cu.name || ' ' || cu.surname AS customer_name
+FROM review r
+JOIN order_item oi ON oi.order_item_id = r.order_item_id
+JOIN product p     ON p.product_id = oi.product_id
+JOIN orders o      ON o.order_id = oi.order_id
+JOIN customer cu   ON cu.customer_id = o.customer_id;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_product_reviews WHERE product_id = 42 ORDER BY review_date DESC;
+SELECT product_name, round(avg(rating), 2), count(*) FROM v_product_reviews GROUP BY product_id, product_name;
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+           product_name           | avg_rating | reviews 
+----------------------------------+------------+---------
+ Samsung Crystal UHD 8C979 55"    |       4.38 |      24
+ Corsair RM 91387 750W            |       4.36 |      22
+ AMD Ryzen 7 BA176 7800X3D        |       4.35 |      46
+ HyperX Cloud 1A317 II            |       4.32 |      37
+ Xiaomi Power Bank D1474 10000mAh |       4.29 |      31
+```
+
+### 6.9 `v_open_support_tickets` (Член 3 — Поддршка)
+
+**Намена:** Нерешените пријави до поддршката, со купувачот за контакт и одговорниот вработен. Работна листа за тимот за поддршка.
+
+**Табели:** `customer_support_report`, `customer`, `employee`
+
+**Како работи:**
+
+1. `WHERE NOT t.issue_solved` ги задржува само отворените пријави.
+2. `JOIN customer` го дава купувачот со email и телефон.
+3. `LEFT JOIN employee` го дава вработениот. `LEFT` е затоа што пријавата може уште да нема доделен вработен.
+4. `days_open` = денес − датум на пријавата.
+
+**SQL:**
+
+```sql
+CREATE VIEW v_open_support_tickets AS
+SELECT t.report_id,
+       t.date                       AS reported_at,
+       current_date - t.date::date  AS days_open,
+       t.complaint,
+       t.order_id,
+       cu.customer_id,
+       cu.name || ' ' || cu.surname AS customer_name,
+       cu.email,
+       cu.phone,
+       e.name || ' ' || e.surname   AS assigned_employee
+FROM customer_support_report t
+JOIN customer cu      ON cu.customer_id = t.customer_id
+LEFT JOIN employee e  ON e.employee_id = t.employee_id
+WHERE NOT t.issue_solved;
+```
+
+**Користење:**
+
+```sql
+SELECT * FROM v_open_support_tickets ORDER BY reported_at;   -- најстарите први
+```
+
+**Пример излез** (5%, PostgreSQL 16):
+
+```text
+ report_id | reported_at | days_open |  customer_name  | assigned_employee  |                 complaint                  
+-----------+-------------+-----------+-----------------+--------------------+--------------------------------------------
+         1 | 2021-01-09  |      2151 | Manolo Narváez  | Симона Радевска    | Добив погрешен производ.
+         6 | 2021-02-10  |      2119 | Calisto Valdés  | Кристина Тричкоска | Фактурата за нарачката не е точна.
+         7 | 2021-02-12  |      2117 | Agnolo Eco      | Кирил Наковски     | Нарачката доцни повеќе од очекуваното.
+      1544 | 2021-03-12  |      2089 | Dragica Jüttner | Арсен Горјановски  | Како да ги изменам податоците на профилот?
+        31 | 2021-05-15  |      2025 | Elodia Conde    | Милан Зафироски    | Курирот не ме контактираше пред доставата.
+```

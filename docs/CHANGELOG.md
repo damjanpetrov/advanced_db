@@ -4,6 +4,12 @@
 
 Формат: `## ДАТУМ — Фаза X — Член N`, па листа: **Фајлови**, **Што**, **Зошто**.
 
+## 2026-11-30 — Фаза 2Б — сите членови (поедноставени погледи, верзија 2)
+
+- **Фајлови:** `02_views/v2/v_member1.sql`, `02_views/v2/v_member2.sql`, `02_views/v2/v_member3.sql`, `02_views/v2/test_views.sql`, `docs/02b_podatoci_i_pogledi.md`, `docs/README.md`, `docs/CHANGELOG.md`
+- **Што:** Втора верзија од 9 погледи, по 3 за член. Член 1: `v_product_list`, `v_promotion_prices`, `v_stock_by_warehouse`. Член 2: `v_order_summary`, `v_order_lines`, `v_daily_sales`. Член 3: `v_customer_addresses`, `v_product_reviews`, `v_open_support_tickets`. Само `JOIN`, `LEFT JOIN`, `WHERE`, `GROUP BY` и агрегатни функции; без `UNION ALL`, `CASE`, `coalesce`, `OVER`, CTE и `LATERAL`. Опис во `02b`, дел 6. Погледите од делот 5 не се менувани.
+- **Зошто:** Барање на тимот за поедноставни погледи што се полесни за објаснување и одбрана, а сепак се реални екрани/извештаи на апликацијата. Тестирани на 5% од обемот (PostgreSQL 16).
+
 ## 2026-11-26 — Фаза 2Б — сите членови (документација)
 
 - **Фајлови:** `docs/02b_podatoci_i_pogledi.md`, `docs/CHANGELOG.md`
